@@ -24,8 +24,11 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
+          # Теги v5.3 и v5.3.0 считаются одной версией
           VERSION=$(node -p "require('./package.json').version")
-          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+          TAG="${GITHUB_REF_NAME#v}"
+          while [ "$(echo "$TAG" | tr -cd '.' | wc -c)" -lt 2 ]; do TAG="$TAG.0"; done
+          if [ "$TAG" != "$VERSION" ]; then
             echo "Тег $GITHUB_REF_NAME не совпадает с версией $VERSION в package.json"
             exit 1
           fi
@@ -57,7 +60,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="$(node -p "require('./package.json').version")"
           awk -v v="$VERSION" '$0 ~ "^## "v"( |$)" {f=1; next} /^## / {f=0} f' CHANGELOG.md > notes.md
           if [ ! -s notes.md ]; then echo "Изменения: см. CHANGELOG.md" > notes.md; fi
           gh release create "$GITHUB_REF_NAME" dist/Slide-Mind.exe \
