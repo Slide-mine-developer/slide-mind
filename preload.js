@@ -1,0 +1,37 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+const call = (ch) => (...args) => ipcRenderer.invoke(ch, ...args);
+
+contextBridge.exposeInMainWorld('api', {
+  hasKey: call('key:has'),
+  saveKey: call('key:save'),
+  testKey: call('key:test'),
+  readClipboard: call('clip:read'),
+  getSettings: call('settings:get'),
+  saveSettings: call('settings:set'),
+  generate: call('ai:generate'),
+  generateCards: call('ai:cards'),
+  rewrite: call('ai:rewrite'),
+  quiz: call('ai:quiz'),
+  speakerNotes: call('ai:notes'),
+  readTextFile: call('file:readText'),
+  exportProject: call('proj:exportFile'),
+  tplList: call('tpl:list'), tplImport: call('tpl:import'), tplDelete: call('tpl:delete'), tplExport: call('tpl:export'),
+  importProject: call('proj:importFile'),
+  exportDoc: (doc, format, opts) => ipcRenderer.invoke('doc:export', { doc, format, opts }),
+  listProjects: call('proj:list'),
+  loadProject: call('proj:load'),
+  saveProject: call('proj:save'),
+  deleteProject: call('proj:delete'),
+  openProjectsFolder: call('app:openProjects'),
+  pickImage: call('img:pick'),
+  autoImages: (list) => ipcRenderer.invoke('img:auto', list),
+  searchImages: call('img:search'), hasImgKey: call('key:hasImg'),
+  openUrl: call('app:openUrl'),
+  appVersion: call('app:version'),
+  checkUpdate: call('update:check'),
+  logAdd: call('log:add'),
+  listModels: call('ai:models'),
+  copyDiag: call('app:diag'),
+  installUpdate: call('update:install'),
+});

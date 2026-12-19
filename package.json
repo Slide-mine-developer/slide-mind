@@ -1,0 +1,89 @@
+{
+  "name": "slide-mind",
+  "version": "5.3.0",
+  "description": "Slide-Mind — конспекты, презентации и карточки с ИИ",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis",
+    "dist:portable": "electron-builder --win portable",
+    "dist:store": "electron-builder --win appx",
+    "dist:dir": "electron-builder --win dir"
+  },
+  "dependencies": {
+    "docx": "^9.0.0",
+    "exceljs": "^4.4.0",
+    "pptxgenjs": "^3.12.0",
+    "pdf-parse": "1.1.1"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0",
+    "rcedit": "^4.0.1"
+  },
+  "build": {
+    "appId": "com.slidemind.app",
+    "productName": "Slide-Mind",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "electronDist": "node_modules/electron/dist",
+    "files": [
+      "main.js",
+      "preload.js",
+      "generators.js",
+      "ai.js",
+      "renderer/**/*"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "Slide-Mind-Portable.exe"
+    },
+    "extraResources": [
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      }
+    ],
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Slide-Mind",
+      "artifactName": "Slide-Mind.exe",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "differentialPackage": false
+    },
+    "appx": {
+      "identityName": "ЗАМЕНИ_Package_Identity_Name",
+      "publisher": "CN=ЗАМЕНИ_Publisher_ID",
+      "publisherDisplayName": "ЗАМЕНИ_Publisher_display_name",
+      "applicationId": "SlideMind",
+      "displayName": "Slide-Mind",
+      "backgroundColor": "transparent",
+      "languages": [
+        "ru-RU",
+        "ro-RO",
+        "en-US"
+      ]
+    },
+    "afterPack": "build/afterPack.js",
+    "npmRebuild": false,
+    "electronLanguages": [
+      "ru",
+      "en-US",
+      "ro"
+    ]
+  }
+}
