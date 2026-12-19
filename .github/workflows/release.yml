@@ -1,0 +1,62 @@
+# Сборка Slide-Mind.exe на серверах GitHub и публикация релиза.
+# Запуск: создайте и отправьте тег версии, например v5.3.0 (версия должна совпадать с package.json).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Проверить, что тег совпадает с версией в package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "Тег $GITHUB_REF_NAME не совпадает с версией $VERSION в package.json"
+            exit 1
+          fi
+
+      - name: Установить зависимости
+        run: npm install --no-audit --no-fund
+
+      - name: Собрать установщик
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win nsis --publish never
+
+      - name: Проверить файл
+        shell: bash
+        run: |
+          ls -la dist/Slide-Mind.exe
+          test -s dist/Slide-Mind.exe
+
+      - name: Сохранить сборку (для запуска вручную)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Slide-Mind
+          path: dist/Slide-Mind.exe
+
+      - name: Опубликовать релиз
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/Slide-Mind.exe \
+            --title "Slide-Mind ${GITHUB_REF_NAME#v}" \
+            --generate-notes

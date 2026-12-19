@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
+  <title>Slide-Mind</title>
+  <link rel="icon" href="assets/logo-128.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="verBadge" class="ver-badge" title="Slide-Mind"></div>
+<svg class="sprite" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-logo" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4" fill="currentColor" stroke="none"/><rect x="6.5" y="13" width="11" height="4" rx="1" fill="#FFE14D" stroke="none"/><path d="M7 8.5h10" stroke="#fff" stroke-width="1.8"/></symbol>
+<symbol id="i-notes" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></symbol>
+<symbol id="i-slides" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 21h8M12 16v5"/></symbol>
+<symbol id="i-cards" viewBox="0 0 24 24"><rect x="3.5" y="8" width="13" height="11" rx="1.5"/><path d="M7.5 5h11a1 1 0 0 1 1 1v9"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.2"/><circle cx="8" cy="16" r="2.2"/></symbol>
+<symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></symbol>
+<symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5"/><circle cx="9" cy="10" r="1.5"/><path d="M4 18l6-5 4 3 3-2 4 3"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+</defs></svg>
+
+  <!-- ======================= ХАБ ======================= -->
+  <section id="view-hub" class="view hub">
+    <header class="side">
+      <div class="brand"><img class="logo" src="assets/logo-128.png" alt=""><span data-i18n="app.name"></span></div>
+      <nav id="projFilters" class="nav"></nav>
+      <div class="side-foot">
+        <select id="langQuick" class="side-select" title="Language"></select>
+        <button id="themeBtn" class="nav-btn" data-i18n-title="hub.themeToggle"><svg class="i"><use href="#i-theme"/></svg><span data-i18n="hub.theme"></span></button>
+        <button id="importBtn" class="nav-btn"><svg class="i"><use href="#i-download"/></svg><span data-i18n="hub.import"></span></button>
+        <button id="shareBtn" class="nav-btn"><svg class="i"><use href="#i-plus"/></svg><span data-i18n="hub.share"></span></button>
+        <button id="settingsBtn" class="nav-btn"><svg class="i"><use href="#i-sliders"/></svg><span data-i18n="hub.settings"></span></button>
+        <button class="btn primary new-btn" data-new="slides"><svg class="i"><use href="#i-plus"/></svg><span data-i18n="hub.new"></span></button>
+      </div>
+    </header>
+
+    <main class="hub-main">
+      <header class="hub-head">
+        <h1 data-i18n="hub.title"></h1>
+        <p data-i18n="hub.sub"></p>
+      </header>
+
+      <div class="starts">
+        <button class="start" data-new="notes"><svg class="i"><use href="#i-notes"/></svg><span class="st-name" data-i18n="tile.notes"></span><span class="st-sub" data-i18n="tile.notes.sub"></span></button>
+        <button class="start" data-new="slides"><svg class="i"><use href="#i-slides"/></svg><span class="st-name" data-i18n="tile.slides"></span><span class="st-sub" data-i18n="tile.slides.sub"></span></button>
+        <button class="start" data-new="cards"><svg class="i"><use href="#i-cards"/></svg><span class="st-name" data-i18n="tile.cards"></span><span class="st-sub" data-i18n="tile.cards.sub"></span></button>
+      </div>
+
+      <div class="sect-row">
+        <h2 class="sect-title" data-i18n="hub.projects"></h2>
+        <input id="projSearch" class="search" data-i18n-ph="hub.search">
+      </div>
+      <div id="projects" class="projects"></div>
+      <div id="emptyProjects" class="empty hidden">
+        <p data-i18n="hub.empty"></p>
+      </div>
+
+      <h2 class="sect-title" data-i18n="hub.designs"></h2>
+      <div class="row"><button id="hubCatalog" class="btn primary" type="button" data-i18n="cat.open"></button></div>
+      <div id="designGallery" class="design-gallery"></div>
+
+      <h2 class="sect-title" data-i18n="hub.subjects"></h2>
+      <div id="subjectChips" class="chips"></div>
+
+    </main>
+  </section>
+
+  <!-- ======================= РЕДАКТОР ======================= -->
+  <section id="view-editor" class="view hidden">
+    <div class="topbar">
+      <button id="backBtn" class="btn ghost"><svg class="i"><use href="#i-back"/></svg><span data-i18n="ed.back"></span></button>
+      <input id="docTitle" class="title-input" data-i18n-ph="ed.titlePh">
+      <span id="saveState" class="save-state"></span>
+      <button id="undoBtn" class="btn icon-btn" type="button" disabled data-i18n-title="ed.undo">↶</button>
+      <button id="redoBtn" class="btn icon-btn" type="button" disabled data-i18n-title="ed.redo">↷</button>
+      <button id="checkBtn" class="btn" type="button"><svg class="i"><use href="#i-check"/></svg><span data-i18n="ed.check"></span></button>
+      <button id="rehearseBtn" class="btn" type="button"><svg class="i"><use href="#i-slides"/></svg><span data-i18n="ed.rehearse"></span></button>
+      <button id="presentBtn" class="btn" type="button"><svg class="i"><use href="#i-slides"/></svg><span data-i18n="ed.present"></span></button>
+      <button id="quizBtn" class="btn" type="button"><svg class="i"><use href="#i-cards"/></svg><span data-i18n="quiz.btn"></span></button>
+      <button id="designBtn" class="btn"><svg class="i"><use href="#i-pen"/></svg><span data-i18n="ed.design"></span></button>
+      <details id="exportMenu" class="menu">
+        <summary class="btn primary"><svg class="i"><use href="#i-download"/></svg><span data-i18n="ed.download"></span></summary>
+        <div class="menu-list">
+          <button data-fmt="pptx">PowerPoint (.pptx)</button>
+          <button data-fmt="docx">Word (.docx)</button>
+          <button data-fmt="pdf">PDF</button>
+          <button data-fmt="xlsx">Excel (.xlsx)</button>
+          <button data-fmt="html" data-i18n="ex.html"></button>
+          <button data-fmt="handout" data-i18n="ex.handout"></button>
+          <button data-fmt="project" data-i18n="proj.export"></button>
+        </div>
+      </details>
+    </div>
+
+    <div id="factsBar" class="facts-bar hidden" role="status">
+      <span data-i18n="toast.factsAI"></span>
+      <button id="factsGo" class="btn small" type="button" data-i18n="ed.check"></button>
+      <button id="factsX" class="btn small ghost" type="button" data-i18n-title="common.close" aria-label="×">×</button>
+    </div>
+
+    <div class="tabs">
+      <button class="tab" data-tab="material"><span data-i18n="ed.tabMaterial"></span></button>
+      <button class="tab" data-tab="cards"><span data-i18n="ed.tabCards"></span> <span id="cardBadge" class="badge">0</span></button>
+    </div>
+
+    <!-- Вкладка «Материал» -->
+    <div id="panel-material" class="panel editor-grid">
+      <div class="col-list">
+        <div id="secList"></div>
+        <button id="addSec" class="btn add-btn" data-i18n="ed.addSection"></button>
+      </div>
+      <aside class="col-preview">
+        <div class="preview-label" id="previewLabel"></div>
+        <div id="preview"></div>
+        <div id="slideStrip" class="slide-strip"></div>
+        <div class="pv-nav">
+          <button id="pvPrev" class="btn icon-btn">‹</button>
+          <button id="pvNext" class="btn icon-btn">›</button>
+        </div>
+        <p class="hint" data-i18n="ed.previewHint"></p>
+      </aside>
+    </div>
+
+    <!-- Вкладка «Карточки» -->
+    <div id="panel-cards" class="panel hidden">
+      <div class="cards-toolbar">
+        <button id="cAI" class="btn primary" data-i18n="c.ai"></button>
+        <button id="cFromNotes" class="btn" data-i18n="c.fromNotes"></button>
+        <button id="cAdd" class="btn" data-i18n="c.add"></button>
+        <span class="spacer"></span>
+        <button id="cStudy" class="btn accent" data-i18n="c.study"></button>
+        <details id="cardsMenu" class="menu">
+          <summary class="btn"><svg class="i"><use href="#i-download"/></svg><span data-i18n="ed.download"></span></summary>
+          <div class="menu-list">
+            <button data-fmt="cards-xlsx">Excel</button>
+            <button data-fmt="cards-pdf">PDF</button>
+            <button data-fmt="cards-pptx">PowerPoint</button>
+          </div>
+        </details>
+      </div>
+      <div id="cardList"></div>
+      <div id="cardsEmpty" class="empty hidden">
+        <div class="empty-ico"></div>
+        <p data-i18n="c.empty"></p>
+      </div>
+    </div>
+
+    <!-- Панель оформления -->
+    <aside id="designPanel" class="drawer hidden">
+      <div class="drawer-head">
+        <h2 data-i18n="dp.title"></h2>
+        <button id="dpClose" class="icon" data-i18n-title="common.close"><svg class="i"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="drawer-body">
+        <h3 data-i18n="dp.template"></h3>
+        <div id="dpGallery" class="design-gallery small"></div>
+        <label><span data-i18n="dp.fontHead"></span>
+          <select id="dpFontHead"></select>
+        </label>
+        <label><span data-i18n="dp.fontBody"></span>
+          <select id="dpFontBody"></select>
+        </label>
+        <p class="hint" data-i18n="dp.fontHint"></p>
+        <button id="dpCatalog" class="btn" type="button" data-i18n="cat.open"></button>
+        <button id="dpCustom" class="btn" type="button" data-i18n="dp.custom"></button>
+
+        <h3 data-i18n="dp.tags"></h3>
+        <input id="dpTags" data-i18n-ph="dp.tagsPh">
+
+        <h3 data-i18n="dp.pics"></h3>
+        <p class="hint" data-i18n="dp.picsHint"></p>
+        <div class="bg-row">
+          <button id="dpAutoImg" class="btn" data-i18n="dp.autoImg"></button>
+          <button id="dpCoverDel" class="btn ghost" data-i18n="dp.coverDel"></button>
+        </div>
+
+        <label class="check"><input id="dpAutoBg" type="checkbox"> <span data-i18n="dp.autoBg"></span></label>
+
+        <h3 data-i18n="dp.background"></h3>
+        <p class="hint" data-i18n="dp.bgHint"></p>
+        <div class="bg-row">
+          <button id="bgFile" class="btn" data-i18n="dp.bgFile"></button>
+          <button id="bgWeb" class="btn" data-i18n="dp.bgWeb"></button>
+          <button id="bgClear" class="btn ghost" data-i18n="dp.bgAuto"></button>
+        </div>
+
+        <h3 data-i18n="dp.hero"></h3>
+        <p class="hint" data-i18n="dp.heroHint"></p>
+        <div class="bg-row">
+          <button id="heroFile" class="btn" data-i18n="dp.heroFile"></button>
+          <button id="heroClear" class="btn ghost" data-i18n="dp.heroClear"></button>
+        </div>
+
+        <h3 data-i18n="dp.texts"></h3>
+        <label><span data-i18n="dp.subtitle"></span>
+          <input id="dpSubtitle" data-i18n-ph="dp.subtitlePh">
+        </label>
+        <label><span data-i18n="dp.footer"></span>
+          <input id="dpFooter" data-i18n-ph="dp.footerPh">
+        </label>
+        <label class="check"><input id="dpThanks" type="checkbox"> <span data-i18n="dp.thanks"></span></label>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ======================= ЗАУЧИВАНИЕ ======================= -->
+  <section id="view-study" class="view hidden">
+    <div class="study">
+      <div class="study-top">
+        <button id="studyExit" class="btn ghost" data-i18n="st.back"></button>
+        <div class="progress"><div id="progressBar" class="progress-bar"></div></div>
+        <span id="studyCount" class="study-count"></span>
+      </div>
+      <div id="studyBox" class="study-box"></div>
+      <p class="hint center" data-i18n="st.hint"></p>
+    </div>
+  </section>
+
+  <!-- ======================= ДИАЛОГИ ======================= -->
+  <dialog id="newDialog" class="new-dlg">
+    <h2 data-i18n="nd.title"></h2>
+    <label><span data-i18n="nd.topic"></span>
+      <input id="nTopic" data-i18n-ph="nd.topicPh">
+    </label>
+    <div class="row">
+      <div class="field"><span data-i18n="nd.type"></span>
+        <select id="nKind" class="hidden"></select>
+        <div id="nKindPick" class="seg"></div>
+      </div>
+      <label><span data-i18n="nd.subject"></span>
+        <select id="nSubject"></select>
+      </label>
+    </div>
+    <div class="field"><span data-i18n="nd.design"></span>
+      <select id="nDesign" class="hidden"></select>
+      <div id="nDesignPick" class="dpick"></div>
+      <button id="nCatalog" class="btn ghost small" type="button" data-i18n="cat.open"></button>
+    </div>
+    <label class="count-row"><span data-i18n="nd.count"></span>
+      <input id="nCount" type="number" min="2" max="30" value="6">
+    </label>
+    <details class="more">
+      <summary data-i18n="nd.source"></summary>
+      <textarea id="nSource" rows="4" data-i18n-ph="nd.sourcePh"></textarea>
+      <button id="nFile" class="btn small" type="button" data-i18n="nd.file"></button>
+      <button id="nSplit" class="btn small" type="button" data-i18n="nd.split"></button>
+    </details>
+    <p id="nStatus" class="status"></p>
+    <div class="dialog-actions">
+      <button id="nCancel" class="btn ghost" data-i18n="common.cancel"></button>
+      <button id="nBlank" class="btn" data-i18n="nd.blank"></button>
+      <button id="nAI" class="btn primary" data-i18n="nd.ai"></button>
+    </div>
+  </dialog>
+
+  <dialog id="imgDialog" class="wide">
+    <h2 data-i18n="im.title"></h2>
+    <p class="hint" data-i18n="im.hint"></p>
+    <div class="row">
+      <select id="iSource">
+        <option value="commons" data-i18n="im.s.commons"></option>
+        <option value="openverse" data-i18n="im.s.openverse"></option>
+        <option value="wikipedia" data-i18n="im.s.wikipedia"></option>
+        <option value="pixabay" data-i18n="im.s.pixabay"></option>
+        <option value="pexels" data-i18n="im.s.pexels"></option>
+      </select>
+    </div>
+    <div class="row hidden" id="iKeyRow">
+      <input id="iKey" type="password" data-i18n-ph="im.keyPh">
+      <button id="iKeySave" class="btn" type="button" data-i18n="im.keySave"></button>
+      <button id="iKeyGet" class="btn ghost" type="button" data-i18n="im.keyGet"></button>
+    </div>
+    <div class="row">
+      <input id="iQuery" data-i18n-ph="im.ph">
+      <button id="iGo" class="btn primary" data-i18n="im.go"></button>
+    </div>
+    <p id="iStatus" class="status"></p>
+    <div id="iResults" class="img-grid"></div>
+    <div class="dialog-actions">
+      <button id="iClose" class="btn ghost" data-i18n="common.close"></button>
+    </div>
+  </dialog>
+
+  <dialog id="welcomeDialog">
+    <div class="welcome">
+      <img class="w-logo" src="assets/logo.png" alt="">
+      <h2 data-i18n="w.title"></h2>
+      <p class="w-sub" data-i18n="w.sub"></p>
+      <div class="w-lang" id="wLang"></div>
+      <ol class="w-steps">
+        <li data-i18n="w.s1"></li>
+        <li data-i18n="w.s2"></li>
+        <li data-i18n="w.s3"></li>
+        <li data-i18n="w.s4"></li>
+      </ol>
+      <label><span data-i18n="s.key"></span><span class="w-keyrow"><input id="wKey" type="password" data-i18n-ph="s.keyPh"><button id="wPaste" class="btn small" type="button" data-i18n="w.paste"></button></span></label>
+      <div class="w-keybtns">
+        <button id="wGetKey" class="btn ghost" type="button" data-i18n="w.getKey"></button>
+        <button id="wCheck" class="btn" type="button" data-i18n="w.check"></button>
+      </div>
+      <p id="wStatus" class="status" role="status"></p>
+      <div class="w-actions">
+        <button id="wStart" class="btn primary" type="button" data-i18n="w.start"></button>
+        <button id="wSample" class="btn" type="button" data-i18n="w.sample"></button>
+      </div>
+      <p class="hint" data-i18n="w.hint"></p>
+    </div>
+  </dialog>
+
+  <dialog id="settingsDialog" class="wide">
+    <h2 data-i18n="s.title"></h2>
+    <div class="settings-grid">
+
+      <section class="s-block">
+        <h3 data-i18n="s.general"></h3>
+        <label><span data-i18n="s.lang"></span><select id="sLang"></select></label>
+        <label><span data-i18n="s.appTheme"></span><select id="sTheme"></select></label>
+        <div class="field"><span class="field-label" data-i18n="s.accent"></span><div id="sAccent" class="swatches"></div></div>
+      </section>
+
+      <section class="s-block">
+        <h3 data-i18n="s.ai"></h3>
+        <label><span data-i18n="s.provider"></span><select id="sProvider"></select></label>
+        <div id="sGeminiBox">
+          <label><span data-i18n="s.key"></span><input id="sKey" type="password" data-i18n-ph="s.keyPh"></label>
+          <p class="hint" data-i18n="s.keyHint"></p>
+          <label><span data-i18n="s.model"></span><select id="sModel"></select></label>
+        </div>
+        <div id="sGroqBox" class="hidden">
+          <label><span data-i18n="s.keyGroq"></span><input id="sKeyGroq" type="password" data-i18n-ph="s.keyPhGroq"></label>
+          <p class="hint" data-i18n="s.keyHintGroq"></p>
+          <label><span data-i18n="s.model"></span><select id="sModelGroq"></select></label>
+        </div>
+        <div id="sOrBox" class="hidden">
+          <label><span data-i18n="s.keyOr"></span><input id="sKeyOr" type="password" data-i18n-ph="s.keyPhOr"></label>
+          <p class="hint" data-i18n="s.keyHintOr"></p>
+          <label><span data-i18n="s.modelOr"></span><input id="sModelOr" placeholder="openrouter/free"></label>
+        </div>
+        <div id="sCustomBox" class="hidden">
+          <label><span data-i18n="s.customUrl"></span><input id="sCustomUrl" placeholder="https://anymodel.org/v1"></label>
+          <label><span data-i18n="s.customKey"></span><input id="sKeyCustom" type="password" data-i18n-ph="s.keyPhCustom"></label>
+          <label><span data-i18n="s.customModel"></span><input id="sCustomModel" list="customModels" placeholder="gpt-4o-mini"><datalist id="customModels"></datalist></label>
+          <button id="sLoadModels" class="btn small" type="button" data-i18n="s.loadModels"></button>
+          <p class="hint" id="sModelsInfo"></p>
+          <p class="hint" data-i18n="s.customHint"></p>
+        </div>
+        <label><span data-i18n="s.aiLang"></span><select id="sAiLang"></select></label>
+        <label><span data-i18n="s.level"></span><select id="sLevel"></select></label>
+      </section>
+
+      <section class="s-block">
+        <h3 data-i18n="s.defaults"></h3>
+        <label><span data-i18n="s.defDesign"></span><select id="sDesign"></select></label>
+        <label><span data-i18n="s.footer"></span><input id="sFooter" data-i18n-ph="dp.footerPh"></label>
+        <label class="check"><input id="sThanks" type="checkbox"> <span data-i18n="dp.thanks"></span></label>
+        <label><span data-i18n="s.transition"></span><select id="sTransition"></select></label>
+      </section>
+
+      <section class="s-block">
+        <h3 data-i18n="s.data"></h3>
+        <p class="hint" data-i18n="s.dataHint"></p>
+        <button id="sOpenFolder" class="btn" data-i18n="s.openFolder"></button>
+        <button id="sReport" class="btn" type="button" data-i18n="s.report"></button>
+      </section>
+    </div>
+    <div class="dialog-actions">
+      <button id="sCancel" class="btn ghost" data-i18n="common.cancel"></button>
+      <button id="sSave" class="btn primary" data-i18n="common.save"></button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="designs.js"></script>
+  <script src="paint.js"></script>
+  <script src="i18n.js"></script>
+  <script src="templates.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

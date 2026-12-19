@@ -1,0 +1,731 @@
+const { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, globalShortcut, net, clipboard } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const { exportDoc } = require('./generators');
+const { translateQuery, generateWithAI, generateCards, rewriteSection, generateQuiz, generateNotes, MODELS, GROQ_MODELS } = require('./ai');
+const DESIGNS = require('./renderer/designs.js');
+const I18N = require('./renderer/i18n.js');
+
+// ---------- Настройки ----------
+const LANGS = ['ru', 'ro', 'en'];
+const ACCENTS = ['violet', 'blue', 'teal', 'green', 'orange', 'pink'];
+
+// Перенос данных из папки со старым внутренним именем (проекты, настройки, ключ), чтобы ничего не потерялось
+(function migrateOldData() {
+  try {
+    const cur = app.getPath('userData');
+    if (fs.existsSync(path.join(cur, 'projects')) || fs.existsSync(path.join(cur, 'settings.json'))) return;
+    const base = path.dirname(cur);
+    for (const name of ['study-helper', 'Study Helper', 'Slide-Mind', 'slide-mind']) {
+      const old = path.join(base, name);
+      if (old !== cur && (fs.existsSync(path.join(old, 'projects')) || fs.existsSync(path.join(old, 'settings.json')))) {
+        fs.mkdirSync(cur, { recursive: true });
+        for (const f of ['projects', 'settings.json', 'api-key.bin']) {
+          if (fs.existsSync(path.join(old, f))) fs.cpSync(path.join(old, f), path.join(cur, f), { recursive: true });
+        }
+        return;
+      }
+    }
+  } catch { /* не критично */ }
+})();
+
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+
+function defaults() {
+  const loc = String(app.getLocale() || '').slice(0, 2);
+  return {
+    lang: LANGS.includes(loc) ? loc : 'ru', appTheme: 'auto', accent: 'violet', aiLang: 'auto', model: 'auto',
+    level: 0, defaultDesign: 'aurora', footer: '', thanks: true, provider: 'gemini', groqModel: 'auto', orModel: 'openrouter/free', customUrl: '', customModel: '', customDesigns: [], transition: 'fade',
+  };
+}
+
+const HEX6 = /^[0-9A-Fa-f]{6}$/;
+function cleanCustom(list) {
+  const out = [];
+  for (const x of Array.isArray(list) ? list : []) {
+    if (!x || !/^c-[\w-]{1,24}$/.test(String(x.id)) || !HEX6.test(String(x.bg1)) || !HEX6.test(String(x.accent))) continue;
+    out.push({
+      id: String(x.id), name: String(x.name || '').slice(0, 30) || 'Моя тема', bg1: String(x.bg1).toUpperCase(),
+      bg2: HEX6.test(String(x.bg2)) ? String(x.bg2).toUpperCase() : String(x.bg1).toUpperCase(),
+      accent: String(x.accent).toUpperCase(), head: x.head === 'Onest' ? 'Onest' : 'Unbounded',
+    });
+    if (out.length >= 12) break;
+  }
+  DESIGNS.setCustom(out);
+  return out;
+}
+
+function sanitize(s, base) {
+  const o = { ...base, ...(s || {}) };
+  return {
+    lang: LANGS.includes(o.lang) ? o.lang : base.lang,
+    appTheme: ['auto', 'light', 'dark'].includes(o.appTheme) ? o.appTheme : 'auto',
+    accent: ACCENTS.includes(o.accent) ? o.accent : 'violet',
+    aiLang: o.aiLang === 'auto' || LANGS.includes(o.aiLang) ? o.aiLang : 'auto',
+    model: o.model === 'auto' || MODELS.some((m) => m.id === o.model) ? o.model : 'auto',
+    level: [0, 1, 2, 3].includes(Number(o.level)) ? Number(o.level) : 0,
+    defaultDesign: DESIGNS.byId(o.defaultDesign).id,
+    footer: String(o.footer || '').slice(0, 80),
+    thanks: o.thanks !== false,
+    customUrl: /^(https:\/\/|http:\/\/localhost)[^\s]{3,200}$/.test(String(o.customUrl || '')) ? String(o.customUrl) : '',
+    customModel: /^[\w.\-:\/]{1,80}$/.test(String(o.customModel || '')) ? String(o.customModel) : '',
+    provider: ['gemini', 'groq', 'openrouter', 'custom'].includes(o.provider) ? o.provider : 'gemini',
+    orModel: /^[\w.\-:\/]{3,80}$/.test(String(o.orModel || '')) ? String(o.orModel) : 'openrouter/free',
+    customDesigns: cleanCustom(o.customDesigns),
+    transition: ['none', 'fade', 'slide', 'zoom'].includes(o.transition) ? o.transition : 'fade',
+    groqModel: o.groqModel === 'auto' || GROQ_MODELS.some((x) => x.id === o.groqModel) ? o.groqModel : 'auto',
+  };
+}
+
+function loadSettings() {
+  const base = defaults();
+  try { return sanitize(JSON.parse(fs.readFileSync(settingsFile(), 'utf8')), base); }
+  catch { return base; }
+}
+
+const T = (key, vars) => I18N.t(loadSettings().lang, key, vars);
+
+ipcMain.handle('settings:get', () => ({ ...loadSettings(), models: MODELS, groqModels: GROQ_MODELS }));
+ipcMain.handle('settings:set', (_e, s) => {
+  fs.writeFileSync(settingsFile(), JSON.stringify(sanitize(s, loadSettings())));
+  return true;
+});
+
+// ---------- Ключ ИИ ----------
+const keyFile = (prov) => path.join(app.getPath('userData'), prov === 'pixabay' ? 'api-key-pixabay.bin' : prov === 'pexels' ? 'api-key-pexels.bin' : prov === 'groq' ? 'api-key-groq.bin' : prov === 'openrouter' ? 'api-key-openrouter.bin' : prov === 'custom' ? 'api-key-custom.bin' : 'api-key.bin');
+
+function loadKey(prov = loadSettings().provider) {
+  try {
+    const buf = fs.readFileSync(keyFile(prov));
+    return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString('utf8');
+  } catch {
+    return null;
+  }
+}
+
+function saveKey(key, prov = 'gemini') {
+  const data = safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(key) : Buffer.from(key, 'utf8');
+  fs.writeFileSync(keyFile(prov), data);
+}
+
+function aiParams(params) {
+  const st = loadSettings();
+  const key = loadKey(st.provider);
+  if (!key) throw new Error(T('m.noKey'));
+  return [key, { ...params, baseUrl: st.customUrl, provider: st.provider, model: st.provider === 'groq' ? st.groqModel : st.provider === 'openrouter' ? st.orModel : st.provider === 'custom' ? st.customModel : st.model, aiLang: st.aiLang, uiLang: st.lang }];
+}
+
+ipcMain.handle('key:has', () => !!loadKey());
+ipcMain.handle('key:hasImg', (_e, prov) => ['pixabay', 'pexels'].includes(prov) && !!loadKey(prov));
+ipcMain.handle('key:save', (_e, key, prov) => { saveKey(String(key).trim(), ['groq', 'openrouter', 'custom', 'pixabay', 'pexels'].includes(prov) ? prov : 'gemini'); return true; });
+// Проверка ключа Gemini: запрос списка моделей (бесплатный, не тратит лимит генерации)
+ipcMain.handle('key:test', async (_e, key) => {
+  const k = String(key || '').trim();
+  if (!k) return { ok: false, status: 0 };
+  try {
+    const r = await net.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': k }, signal: AbortSignal.timeout(10000) });
+    return { ok: r.ok, status: r.status };
+  } catch {
+    return { ok: false, status: -1 };
+  }
+});
+ipcMain.handle('clip:read', () => clipboard.readText().trim().slice(0, 400));
+ipcMain.handle('ai:generate', (_e, params) => generateWithAI(...aiParams(params)));
+ipcMain.handle('ai:cards', (_e, params) => generateCards(...aiParams(params)));
+ipcMain.handle('ai:rewrite', (_e, params) => rewriteSection(...aiParams(params)));
+ipcMain.handle('ai:quiz', (_e, params) => generateQuiz(...aiParams(params)));
+ipcMain.handle('ai:notes', (_e, params) => generateNotes(...aiParams(params)));
+
+// Список моделей «своего» сервиса (OpenAI-совместимый /models)
+ipcMain.handle('ai:models', async (_e, p) => {
+  const st = loadSettings();
+  const base = String((p && p.url) || st.customUrl || '').replace(/\/+$/, '');
+  if (!/^(https:\/\/|http:\/\/localhost)/.test(base)) throw new Error('url');
+  const key = String((p && p.key) || '').trim() || loadKey('custom');
+  if (!key) throw new Error(T('m.noKey'));
+  const r = await net.fetch(base + '/models', { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error(`API ${r.status}`);
+  const data = await r.json();
+  return (Array.isArray(data.data) ? data.data : []).map((x) => String(x.id)).filter(Boolean).slice(0, 500);
+});
+
+// ---------- Журнал ошибок и отчёт для разработчика ----------
+const logFile = () => path.join(app.getPath('userData'), 'log.txt');
+function addLog(line) {
+  try {
+    const f = logFile();
+    let old = '';
+    try { old = fs.readFileSync(f, 'utf8'); } catch { /* нет файла */ }
+    const lines = (old + `${new Date().toISOString()} ${String(line).slice(0, 600)}\n`).split('\n');
+    fs.writeFileSync(f, lines.slice(-120).join('\n'));
+  } catch { /* не критично */ }
+}
+process.on('uncaughtException', (e) => addLog('main: ' + (e && e.stack || e)));
+ipcMain.handle('log:add', (_e, line) => { addLog('ui: ' + line); return true; });
+ipcMain.handle('app:diag', () => {
+  const st = loadSettings();
+  let tail = '';
+  try { tail = fs.readFileSync(logFile(), 'utf8').split('\n').slice(-40).join('\n'); } catch { /* пусто */ }
+  const text = [
+    `Slide-Mind ${app.getVersion()}`,
+    `Windows/OS: ${process.platform} ${process.getSystemVersion ? process.getSystemVersion() : ''} (${process.arch})`,
+    `Electron ${process.versions.electron}, Chrome ${process.versions.chrome}`,
+    `Language: ${st.lang}, AI: ${st.provider}`,
+    '--- log ---', tail,
+  ].join('\n');
+  clipboard.writeText(text);
+  return true;
+});
+
+// ---------- Свой файл как источник текста (.txt, .md, .docx) ----------
+ipcMain.handle('file:readText', async (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Slide-Mind',
+    properties: ['openFile'],
+    filters: [{ name: 'Text', extensions: ['txt', 'md', 'docx', 'pdf'] }],
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const file = r.filePaths[0];
+  let text = '';
+  if (/\.pdf$/i.test(file)) {
+    let parse;
+    try { parse = require('pdf-parse/lib/pdf-parse.js'); } catch { throw new Error('PDFDEP'); }
+    text = (await parse(fs.readFileSync(file))).text || '';
+  } else if (/\.docx$/i.test(file)) {
+    const JSZip = require('jszip');
+    const zip = await JSZip.loadAsync(fs.readFileSync(file));
+    const xml = await zip.file('word/document.xml').async('string');
+    text = xml.replace(/<\/w:p>/g, '\n').replace(/<w:tab\/>/g, ' ').replace(/<[^>]+>/g, '')
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+  } else {
+    text = fs.readFileSync(file, 'utf8');
+  }
+  text = text.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  return { name: path.basename(file), text: text.slice(0, 40000), cut: text.length > 40000 };
+});
+
+// ---------- Экспорт и импорт проекта (.slidemind) ----------
+
+// ---------- Каталог шаблонов: пользовательские пакеты .smtemplate ----------
+const SHAPES = ['circle', 'ring', 'half', 'quarter', 'tri', 'rect', 'dots', 'lines', 'zig', 'img'];
+const NUMF = ['x', 'y', 's', 'w', 'h', 'a', 'r', 'lw', 'gap', 'cols', 'rows', 'n', 'amp', 'rad'];
+function cleanShapes(arr, budget) {
+  const out = [];
+  for (const s of Array.isArray(arr) ? arr.slice(0, 40) : []) {
+    if (!s || !SHAPES.includes(s.t)) continue;
+    const o = { t: s.t };
+    for (const k of NUMF) if (Number.isFinite(Number(s[k])) && s[k] !== null && s[k] !== '') o[k] = Number(s[k]);
+    o.c = HEX6.test(String(s.c)) ? String(s.c).toUpperCase() : ['A', 'B', 'T', 'P', 'Q'].includes(s.c) ? s.c : 'A';
+    if (s.t === 'img') {
+      const src = String(s.src || '');
+      if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(src) || src.length > 700000 || budget.left < src.length) continue;
+      budget.left -= src.length; o.src = src;
+    }
+    out.push(o);
+  }
+  return out;
+}
+function cleanPack(x, budget) {
+  if (!x || !HEX6.test(String(x.bg1)) || !HEX6.test(String(x.accent))) return null;
+  const d = x.deco || {};
+  const deco = {
+    title: cleanShapes(d.title, budget), thanks: cleanShapes(d.thanks, budget),
+    content: (Array.isArray(d.content) ? d.content.slice(0, 4) : []).map((v) => cleanShapes(v, budget)),
+  };
+  return {
+    id: /^c-t[\w-]{1,22}$/.test(String(x.id)) ? String(x.id) : 'c-t' + crypto.randomBytes(5).toString('hex'),
+    name: String(x.name || 'Шаблон').slice(0, 30), author: String(x.author || '').slice(0, 40),
+    bg1: String(x.bg1).toUpperCase(), bg2: HEX6.test(String(x.bg2)) ? String(x.bg2).toUpperCase() : String(x.bg1).toUpperCase(),
+    accent: String(x.accent).toUpperCase(), accent2: HEX6.test(String(x.accent2)) ? String(x.accent2).toUpperCase() : String(x.accent).toUpperCase(),
+    head: x.head === 'Onest' ? 'Onest' : 'Unbounded', deco,
+  };
+}
+const tplFile = () => path.join(app.getPath('userData'), 'templates.json');
+function loadTemplates() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(tplFile(), 'utf8'));
+    const budget = { left: 8e6 };
+    return (Array.isArray(raw) ? raw : []).slice(0, 60).map((x) => cleanPack(x, budget)).filter(Boolean);
+  } catch { return []; }
+}
+const saveTemplates = (l) => fs.writeFileSync(tplFile(), JSON.stringify(l));
+ipcMain.handle('tpl:list', () => loadTemplates());
+ipcMain.handle('tpl:import', async (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Slide-Mind', extensions: ['smtemplate', 'json'] }] });
+  if (r.canceled) return { list: loadTemplates(), added: 0, skipped: 0 };
+  const list = loadTemplates();
+  let added = 0, skipped = 0;
+  for (const f of r.filePaths.slice(0, 30)) {
+    try {
+      if (fs.statSync(f).size > 6e6) { skipped++; continue; }
+      const data = JSON.parse(fs.readFileSync(f, 'utf8'));
+      const items = Array.isArray(data) ? data : Array.isArray(data.templates) ? data.templates : [data.template || data];
+      for (const it of items.slice(0, 30)) {
+        const p = cleanPack({ ...it, id: '' }, { left: 3e6 });
+        if (p && list.length < 60) { list.push(p); added++; } else skipped++;
+      }
+    } catch { skipped++; }
+  }
+  saveTemplates(list);
+  return { list, added, skipped };
+});
+ipcMain.handle('tpl:delete', (e, id) => { const l = loadTemplates().filter((x) => x.id !== id); saveTemplates(l); return l; });
+ipcMain.handle('tpl:export', async (e, id) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const p = loadTemplates().find((x) => x.id === id);
+  if (!p) return null;
+  const r = await dialog.showSaveDialog(win, { defaultPath: (p.name.replace(/[\\/:*?"<>|]/g, '') || 'template') + '.smtemplate', filters: [{ name: 'Slide-Mind', extensions: ['smtemplate'] }] });
+  if (r.canceled || !r.filePath) return null;
+  const { id: _i, ...rest } = p;
+  fs.writeFileSync(r.filePath, JSON.stringify({ app: 'Slide-Mind', v: 1, template: rest }, null, 1));
+  return r.filePath;
+});
+
+ipcMain.handle('proj:exportFile', async (e, doc) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const safe = String(doc.title || 'Slide-Mind').replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 60) || 'Slide-Mind';
+  const r = await dialog.showSaveDialog(win, {
+    defaultPath: safe + '.slidemind',
+    filters: [{ name: 'Slide-Mind', extensions: ['slidemind'] }],
+  });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, JSON.stringify({ app: 'Slide-Mind', v: 1, doc }));
+  return r.filePath;
+});
+
+ipcMain.handle('proj:importFile', async (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showOpenDialog(win, {
+    properties: ['openFile'],
+    filters: [{ name: 'Slide-Mind', extensions: ['slidemind', 'json'] }],
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const data = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
+  const doc = data && data.doc ? data.doc : data;
+  if (!doc || !['notes', 'slides', 'cards'].includes(doc.kind) || !Array.isArray(doc.sections || [])) throw new Error('bad file');
+  doc.id = crypto.randomUUID();
+  doc.cards = Array.isArray(doc.cards) ? doc.cards : [];
+  doc.sections = Array.isArray(doc.sections) ? doc.sections : [];
+  doc.updated = Date.now();
+  fs.writeFileSync(projectPath(doc.id), JSON.stringify(doc));
+  return doc.id;
+});
+
+// ---------- Проекты (JSON-файлы в папке данных приложения) ----------
+const projectsDir = () => {
+  const d = path.join(app.getPath('userData'), 'projects');
+  fs.mkdirSync(d, { recursive: true });
+  return d;
+};
+const validId = (id) => typeof id === 'string' && /^[\w-]{1,64}$/.test(id);
+const projectPath = (id) => {
+  if (!validId(id)) throw new Error('Invalid project id');
+  return path.join(projectsDir(), id + '.json');
+};
+
+ipcMain.handle('proj:list', () => {
+  const out = [];
+  for (const f of fs.readdirSync(projectsDir())) {
+    if (!f.endsWith('.json')) continue;
+    try {
+      const d = JSON.parse(fs.readFileSync(path.join(projectsDir(), f), 'utf8'));
+      out.push({
+        id: d.id, title: d.title, kind: d.kind, subject: d.subject, design: d.design, updated: d.updated || 0,
+        sections: (d.sections || []).length, cards: (d.cards || []).length,
+        tags: Array.isArray(d.tags) ? d.tags.slice(0, 8).map(String) : [],
+        text: [d.title, ...(d.sections || []).flatMap((s) => [s.heading, ...(s.bullets || [])]), ...(d.cards || []).flatMap((c) => [c.q, c.a])]
+          .filter(Boolean).join(' ').toLowerCase().slice(0, 6000),
+      });
+    } catch { /* повреждённый файл пропускаем */ }
+  }
+  return out.sort((a, b) => b.updated - a.updated);
+});
+
+ipcMain.handle('proj:load', (_e, id) => JSON.parse(fs.readFileSync(projectPath(id), 'utf8')));
+
+ipcMain.handle('proj:save', (_e, doc) => {
+  if (!validId(doc.id)) doc.id = crypto.randomUUID();
+  doc.updated = Date.now();
+  fs.writeFileSync(projectPath(doc.id), JSON.stringify(doc));
+  return { id: doc.id, updated: doc.updated };
+});
+
+ipcMain.handle('proj:delete', (_e, id) => {
+  fs.rmSync(projectPath(id), { force: true });
+  return true;
+});
+
+ipcMain.handle('app:openProjects', () => shell.openPath(projectsDir()));
+
+// ---------- Картинки ----------
+const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif' };
+
+ipcMain.handle('img:pick', async (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: T('m.pickTitle'),
+    properties: ['openFile'],
+    filters: [{ name: T('m.pickFilter'), extensions: ['png', 'jpg', 'jpeg', 'gif'] }],
+  });
+  if (canceled || !filePaths[0]) return null;
+  const file = filePaths[0];
+  if (fs.statSync(file).size > 8 * 1024 * 1024) throw new Error(T('m.fileBig'));
+  const mime = MIME[path.extname(file).toLowerCase()] || 'image/png';
+  return { src: `data:${mime};base64,${fs.readFileSync(file).toString('base64')}` };
+});
+
+// Поиск по Wikimedia Commons: бесплатно, ключ не нужен.
+const UA = { 'User-Agent': 'Slide-Mind/1.0 (desktop app for notes and presentations)' };
+
+async function commonsPages(q) {
+  const url = 'https://commons.wikimedia.org/w/api.php?' + new URLSearchParams({
+    action: 'query', generator: 'search', gsrsearch: q, gsrnamespace: '6', gsrlimit: '14',
+    prop: 'imageinfo', iiprop: 'url|mime|extmetadata', iiurlwidth: '640', format: 'json',
+  });
+  const r = await fetch(url, { headers: UA });
+  if (!r.ok) throw new Error(T('m.wikiFail'));
+  const j = await r.json();
+  return Object.values(j.query?.pages || {}).sort((a, b) => a.index - b.index);
+}
+
+// Запрос на любом языке -> английское название статьи Википедии (Commons лучше ищет по-английски)
+async function englishTitle(q) {
+  for (const lang of ['ro', 'ru', 'en']) {
+    try {
+      const url = `https://${lang}.wikipedia.org/w/api.php?` + new URLSearchParams({
+        action: 'query', generator: 'search', gsrsearch: q, gsrlimit: '1',
+        prop: 'langlinks', lllang: 'en', format: 'json',
+      });
+      const r = await fetch(url, { headers: UA });
+      if (!r.ok) continue;
+      const j = await r.json();
+      const p = Object.values(j.query?.pages || {})[0];
+      if (!p) continue;
+      const en = p.langlinks?.[0]?.['*'];
+      if (en) return en;
+      if (lang === 'en') return p.title;
+    } catch { /* следующий язык */ }
+  }
+  return null;
+}
+
+// Насколько страница Commons относится к теме: сколько обязательных слов встретилось в названии/описании/категориях
+function relevance(p, must) {
+  if (!must || !must.length) return 1;
+  const md = p.imageinfo?.[0]?.extmetadata || {};
+  const hay = [p.title, md.ImageDescription?.value, md.ObjectName?.value, md.Categories?.value, md.Artist?.value]
+    .filter(Boolean).join(' ').replace(/<[^>]+>/g, ' ').toLowerCase();
+  return must.reduce((n, w) => n + (hay.includes(w) ? 1 : 0), 0);
+}
+
+// схемы, карты, логотипы, рисунки: на слайдах выглядят плохо, нужны именно фотографии
+const BAD_IMG = /diagram|chart|graph|\bmap\b|scheme|schematic|logo|icon|infographic|poster|screenshot|drawing|painting|watercolou?r|illustration|sketch|stamp|coat of arms|flag|banner|cartoon|comic|clipart|table|\.svg/i;
+// Перевод поискового запроса на английский: по-английски картинок находится заметно больше
+const trCache = new Map();
+async function toEnglish(q) {
+  const text = String(q || '').trim();
+  if (!text || !/[^\u0000-\u007f]/.test(text)) return text; // уже по-английски
+  if (trCache.has(text)) return trCache.get(text);
+  let out = text, done = false;
+  // 1) через ИИ, если ключ есть: понимает имена и контекст; ждём не дольше 8 с
+  try {
+    const st = loadSettings(), key = loadKey(st.provider);
+    if (key) {
+      const [k, p] = aiParams({ text });
+      const q = await Promise.race([translateQuery(k, p), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))]);
+      if (q) { out = q; done = true; }
+    }
+  } catch { /* упало: запасной перевод ниже */ }
+  if (!done) try {
+    const r = await fetch('https://api.mymemory.translated.net/get?' + new URLSearchParams({ q: text.slice(0, 200), langpair: /[\u0400-\u04ff]/.test(text) ? 'ru|en' : 'ro|en' }), { headers: UA, signal: AbortSignal.timeout(5000) });
+    if (r.ok) {
+      const j = await r.json();
+      const t = String((j.responseData && j.responseData.translatedText) || '').trim();
+      if (t && !/MYMEMORY|QUERY LENGTH|INVALID/i.test(t) && t.length < 240) out = t.replace(/[.!?]+$/, '');
+    }
+  } catch { /* без интернета или лимит: ищем как есть */ }
+  trCache.set(text, out);
+  return out;
+}
+// Ищет по английскому переводу; если пусто — по исходному тексту
+async function searchBoth(q, run) {
+  const en = await toEnglish(q);
+  let res = [];
+  if (en && en !== q) { try { res = await run(en, true); } catch { res = []; } }
+  if (!res.length) res = await run(q, false);
+  return res;
+}
+
+async function searchImages(query, limit = 6, must = null) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  let pages = await commonsPages(q);
+  if (!pages.length) {
+    const en = await englishTitle(q);
+    if (en && en.toLowerCase() !== q.toLowerCase()) pages = await commonsPages(en);
+  }
+  if (!pages.length) {
+    const words = q.split(/\s+/).filter((w) => w.length > 3).sort((x, y) => y.length - x.length);
+    for (const w of words.slice(0, 2)) {
+      pages = await commonsPages(w);
+      if (pages.length) break;
+    }
+  }
+
+  const items = pages
+    .map((p) => ({ p, ii: p.imageinfo?.[0], rel: relevance(p, must) }))
+    .filter(({ p, ii, rel }) => ii?.thumburl && /^image\/(jpeg|png)$/.test(ii.mime) && !BAD_IMG.test(p.title) && (!must || !must.length || rel > 0))
+    .sort((x, y) => (y.rel + (y.ii.mime === 'image/jpeg' ? 1 : 0)) - (x.rel + (x.ii.mime === 'image/jpeg' ? 1 : 0)))
+    .slice(0, Math.max(limit + 2, 8));
+
+  const results = await Promise.allSettled(items.map(async ({ p, ii }) => {
+    const res = await fetch(ii.thumburl, { headers: UA });
+    if (!res.ok) throw new Error('thumb');
+    const buf = Buffer.from(await res.arrayBuffer());
+    const mime = (res.headers.get('content-type') || 'image/jpeg').split(';')[0];
+    if (!/^image\/(jpeg|png|gif)$/.test(mime)) throw new Error('format');
+    const license = ii.extmetadata?.LicenseShortName?.value || '';
+    return {
+      src: `data:${mime};base64,${buf.toString('base64')}`,
+      w: ii.thumbwidth, h: ii.thumbheight,
+      title: p.title.replace(/^File:/, ''),
+      credit: `Wikimedia Commons${license ? ' · ' + license : ''}`,
+    };
+  }));
+  return results.filter((x) => x.status === 'fulfilled').map((x) => x.value).slice(0, limit);
+}
+
+
+// ---------- Другие источники картинок ----------
+async function toDataUrl(url, extra) {
+  const res = await fetch(url, { headers: { ...UA, ...(extra || {}) }, signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new Error('thumb');
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > 3e6) throw new Error('big');
+  const mime = (res.headers.get('content-type') || 'image/jpeg').split(';')[0];
+  if (!/^image\/(jpeg|png|gif)$/.test(mime)) throw new Error('format');
+  return `data:${mime};base64,${buf.toString('base64')}`;
+}
+const settle = async (items, fn, limit) => (await Promise.allSettled(items.map(fn))).filter((x) => x.status === 'fulfilled' && x.value).map((x) => x.value).slice(0, limit);
+const jget = async (url, headers) => {
+  const r = await fetch(url, { headers: { ...UA, ...(headers || {}) }, signal: AbortSignal.timeout(15000) });
+  if (r.status === 401 || r.status === 403) throw new Error(T('m.imgKey'));
+  if (r.status === 429) throw new Error(T('m.imgLimit'));
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+};
+
+async function searchOpenverse(q, limit) {
+  const j = await jget('https://api.openverse.org/v1/images/?' + new URLSearchParams({ q, page_size: '12', mature: 'false', license_type: 'commercial' }));
+  const rows = (j.results || []).filter((x) => x.thumbnail || x.url);
+  return settle(rows, async (x) => {
+    const src = await toDataUrl(x.thumbnail || x.url);
+    const w = x.width || 640, h = x.height || 400;
+    const k = Math.min(1, 640 / w);
+    return { src, w: Math.round(w * k), h: Math.round(h * k), title: String(x.title || 'image').slice(0, 80), credit: `Openverse · ${x.creator || '?'} · ${String(x.license || '').toUpperCase()} ${x.license_version || ''}`.trim() };
+  }, limit);
+}
+
+async function searchWikipedia(q, limit) {
+  for (const lang of ['ru', 'ro', 'en']) {
+    const j = await jget(`https://${lang}.wikipedia.org/w/api.php?` + new URLSearchParams({
+      action: 'query', generator: 'search', gsrsearch: q, gsrlimit: '12', prop: 'pageimages', piprop: 'thumbnail', pithumbsize: '800', format: 'json',
+    })).catch(() => null);
+    const rows = Object.values((j && j.query && j.query.pages) || {}).filter((p) => p.thumbnail).sort((a, b) => a.index - b.index);
+    if (!rows.length) continue;
+    return settle(rows, async (p) => ({
+      src: await toDataUrl(p.thumbnail.source), w: p.thumbnail.width, h: p.thumbnail.height, title: p.title, credit: `Wikipedia (${lang}) · ${p.title}`,
+    }), limit);
+  }
+  return [];
+}
+
+async function searchPixabay(q, limit) {
+  const key = loadKey('pixabay');
+  if (!key) throw new Error(T('m.imgKey'));
+  const j = await jget('https://pixabay.com/api/?' + new URLSearchParams({ key, q, image_type: 'photo', per_page: '12', safesearch: 'true' }));
+  return settle(j.hits || [], async (x) => ({
+    src: await toDataUrl(x.webformatURL), w: x.webformatWidth, h: x.webformatHeight, title: String(x.tags || 'image').slice(0, 80), credit: `Pixabay · ${x.user || ''}`,
+  }), limit);
+}
+
+async function searchPexels(q, limit) {
+  const key = loadKey('pexels');
+  if (!key) throw new Error(T('m.imgKey'));
+  const j = await jget('https://api.pexels.com/v1/search?' + new URLSearchParams({ query: q, per_page: '12' }), { Authorization: key });
+  return settle(j.photos || [], async (x) => {
+    const w = 940, h = Math.round((940 * x.height) / x.width);
+    return { src: await toDataUrl(x.src.large), w, h, title: String(x.alt || 'photo').slice(0, 80), credit: `Pexels · ${x.photographer || ''}` };
+  }, limit);
+}
+
+const SOURCES = { openverse: searchOpenverse, wikipedia: searchWikipedia, pixabay: searchPixabay, pexels: searchPexels };
+ipcMain.handle('img:search', (_e, query, source) => {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  return searchBoth(q, (qq) => (SOURCES[source] ? SOURCES[source](qq, 8) : searchImages(qq, 6)));
+});
+
+
+// Автоподбор: для каждой записи [запрос1, запрос2, ...] берём первую подходящую по пропорциям картинку
+ipcMain.handle('img:auto', async (_e, list) => {
+  const out = new Array(list.length).fill(null);
+  const used = new Set(); // уже взятые картинки: не повторяем одну и ту же на разных слайдах
+  let next = 0;
+  const worker = async () => {
+    while (next < list.length) {
+      const i = next++;
+      const entry = list[i];
+      const queries = Array.isArray(entry) ? entry : (entry?.q || []);
+      const must = Array.isArray(entry) ? null : (entry?.must || null);
+      for (const q of queries) {
+        try {
+          let found = [];
+          const en = await toEnglish(q);
+          const tr = en !== q;
+          // Если задан ключ Pexels/Pixabay — берём оттуда (фото заметно лучше), иначе общие источники
+          for (const prov of ['pexels', 'pixabay']) {
+            if (found.length || !loadKey(prov)) continue;
+            try { found = await SOURCES[prov](en, 6); } catch { found = []; }
+          }
+          if (!found.length) found = await searchImages(en, 5, tr ? null : must);
+          if (!found.length && tr) found = await searchImages(q, 5, must);
+          const fresh = found.filter((f) => !used.has(f.title));
+          const good = fresh.find((f) => f.w / f.h >= 1.1 && f.w / f.h <= 2.4 && f.w >= 400) || fresh.find((f) => f.w >= 400);
+          if (good) { used.add(good.title); out[i] = good; break; }
+        } catch { /* пробуем следующий запрос */ }
+      }
+      if (!out[i] && queries[0]) {
+        try {
+          const g = (await searchOpenverse(queries[0], 6)).find((f) => f.w >= 400 && !used.has(f.title)) || null;
+          if (g) used.add(g.title);
+          out[i] = g;
+        } catch { /* нет */ }
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  return out;
+});
+
+// ---------- Экспорт ----------
+ipcMain.handle('doc:export', async (e, { doc, format, opts }) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const ext = format === 'handout' ? 'pdf' : format.replace('cards-', '');
+  const suffix = format.startsWith('cards-') ? ` (${(opts && opts.labels && opts.labels.cardsWord) || 'cards'})` : '';
+  const safeName = ((doc.title || 'document') + suffix).replace(/[\\/:*?"<>|]/g, '_');
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    defaultPath: `${safeName}.${ext}`,
+    filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+  });
+  if (canceled || !filePath) return null;
+  await exportDoc(doc, format, filePath, { ...(opts || {}), customDesigns: [...loadSettings().customDesigns, ...loadTemplates()] });
+  return filePath;
+});
+
+// ---------- Окно ----------
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 840,
+    minWidth: 960,
+    minHeight: 660,
+    title: T('app.name'),
+    icon: path.join(__dirname, 'renderer', 'assets', process.platform === 'win32' ? 'icon.ico' : 'logo.png'),
+    autoHideMenuBar: true,
+    show: false,
+    backgroundColor: '#f2f2f7',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  win.once('ready-to-show', () => win.show());
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+}
+
+// Установщик создаёт ярлыки со стандартной иконкой Electron — заменяем её на логотип Slide-Mind
+function fixShortcuts() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  try {
+    const marker = path.join(app.getPath('userData'), 'shortcuts.json');
+    let last = '';
+    try { last = JSON.parse(fs.readFileSync(marker, 'utf8')).exe; } catch { /* первый запуск */ }
+    if (last === process.execPath) return;
+    const links = [
+      path.join(app.getPath('desktop'), 'Slide-Mind.lnk'),
+      path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Slide-Mind.lnk'),
+    ];
+    for (const l of links) {
+      if (!fs.existsSync(l)) continue;
+      shell.writeShortcutLink(l, 'replace', {
+        target: process.execPath, cwd: path.dirname(process.execPath),
+        icon: path.join(process.resourcesPath, 'icon.ico'), iconIndex: 0,
+        appUserModelId: 'com.slidemind.app', description: 'Slide-Mind',
+      });
+    }
+    fs.writeFileSync(marker, JSON.stringify({ exe: process.execPath }));
+  } catch { /* не критично */ }
+}
+
+
+// ===== Обновления: проверяем последний релиз на GitHub, скачиваем установщик и запускаем его =====
+const REPO = 'Slide-mine-developer/slide-mind';
+const verNum = (v) => String(v).replace(/^v/i, '').split('.').map((x) => parseInt(x, 10) || 0);
+function isNewer(a, b) {
+  const x = verNum(a), y = verNum(b);
+  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+}
+let updateInfo = null;
+ipcMain.handle('update:check', async () => {
+  try {
+    const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Slide-Mind/1.0' } });
+    if (!r.ok) return null;
+    const rel = await r.json();
+    const asset = (rel.assets || []).find((a) => /^Slide-Mind(-Setup)?\.exe$/i.test(a.name));
+    if (!asset || !isNewer(rel.tag_name, app.getVersion())) return null;
+    if (!asset.browser_download_url.startsWith(`https://github.com/${REPO}/releases/download/`)) return null;
+    updateInfo = { version: String(rel.tag_name).replace(/^v/i, ''), url: asset.browser_download_url };
+    return { version: updateInfo.version };
+  } catch { return null; }
+});
+ipcMain.handle('update:install', async () => {
+  if (!updateInfo) return { ok: false };
+  try {
+    const r = await net.fetch(updateInfo.url);
+    if (!r.ok) return { ok: false };
+    const file = path.join(app.getPath('temp'), 'Slide-Mind-update.exe');
+    fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
+    require('child_process').spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
+    setTimeout(() => app.quit(), 500);
+    return { ok: true };
+  } catch { return { ok: false }; }
+});
+
+app.setAppUserModelId('com.slidemind.app');
+ipcMain.handle('app:version', () => app.getVersion());
+ipcMain.handle('app:openUrl', (_e, url) => {
+  if (/^https:\/\/(aistudio\.google\.com|console\.groq\.com|openrouter\.ai|pixabay\.com|www\.pexels\.com)\//.test(String(url)) || /^https:\/\/github\.com\/Slide-mine-developer\/slide-mind\/issues/.test(String(url))) return shell.openExternal(url);
+  return false;
+});
+
+app.whenReady().then(() => {
+  createWindow();
+  setTimeout(fixShortcuts, 3000);
+  // Горячая клавиша: Ctrl+Alt+S показывает окно Slide-Mind из любого места
+  try {
+    globalShortcut.register('CommandOrControl+Alt+S', () => {
+      const w = BrowserWindow.getAllWindows()[0];
+      if (!w) return createWindow();
+      if (w.isMinimized()) w.restore();
+      w.show(); w.focus();
+    });
+  } catch { /* сочетание занято другой программой */ }
+});
+app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('window-all-closed', () => app.quit());
