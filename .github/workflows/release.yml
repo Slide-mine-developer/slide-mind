@@ -57,6 +57,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v v="$VERSION" '$0 ~ "^## "v"( |$)" {f=1; next} /^## / {f=0} f' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "Изменения: см. CHANGELOG.md" > notes.md; fi
           gh release create "$GITHUB_REF_NAME" dist/Slide-Mind.exe \
-            --title "Slide-Mind ${GITHUB_REF_NAME#v}" \
-            --generate-notes
+            --title "Slide-Mind $VERSION" \
+            --notes-file notes.md
