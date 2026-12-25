@@ -70,6 +70,7 @@ function toast(msg, isErr = false) {
 }
 
 function show(view) {
+  if (typeof hideTip === 'function') hideTip();
   for (const v of ['hub', 'editor', 'study']) $('view-' + v).classList.toggle('hidden', v !== view);
   window.scrollTo(0, 0);
 }
@@ -217,6 +218,7 @@ function buildSlide(designId, view) {
     const f = text(5.4, 5.15, 4.0, 0.3, 10, 'foot', view.footer);
     el.append(f);
   }
+  if (view.madeWith) el.append(text(0.6, 5.15, 3.5, 0.3, 10, 'foot left', t('x.madeWith')));
   return el;
 }
 
@@ -555,6 +557,7 @@ function slideViews() {
   const v = [{ kind: 'title' }];
   doc.sections.forEach((s, i) => v.push({ kind: 'section', idx: i, section: s }));
   if (doc.thanks !== false) v.push({ kind: 'thanks' });
+  if (doc.madeWith) v[v.length - 1].madeWith = true;
   return v;
 }
 
@@ -804,7 +807,7 @@ function checkDeck() {
     const long = bl.filter((b) => words(b) > 16).length;
     if (long) probs.push(t('chk.long', { n: long }));
     if (bl.length > 6) probs.push(t('chk.many', { n: bl.length }));
-    if (doc.kind === 'slides') {
+    if (doc.kind === 'slides' && !sc.sources) {
       if (!sc.image && !(sc.stats || []).length && !sc.chart && bl.length >= 3) probs.push(t('chk.noPic'));
       if (!String(sc.notes || '').trim()) probs.push(t('chk.noNotes'));
     }
@@ -817,14 +820,14 @@ function checkDeck() {
 function openCheck() {
   if (!doc) return;
   const res = checkDeck();
-  if (!res.length) { infoDialog(t('chk.title'), h('p', {}, t('chk.ok'))); return; }
+  if (!res.length) { infoDialog(t('chk.title'), ...[talkRow(), h('p', {}, t('chk.ok'))].filter(Boolean)); return; }
   let dlg;
   const rows = res.map((r) => h('div', { class: 'chk-row' },
     h('div', { class: 'chk-head' }, `${r.k + 2}. ${r.head || '\u2014'}`),
     h('ul', {}, ...r.probs.map((p) => h('li', {}, p))),
     h('button', { class: 'btn small', type: 'button', onclick: () => { dlg.close(); pv = r.k + 1; selected = r.k; renderMaterial(); renderPreview(); } }, t('chk.go')),
     r.facts ? h('button', { class: 'btn small', type: 'button', onclick: () => { doc.sections[r.k].factsOk = true; changed(); dlg.close(); openCheck(); } }, t('chk.factsOk')) : null));
-  dlg = infoDialog(t('chk.title'), h('p', { class: 'hint' }, t('chk.summary', { n: res.length, total: doc.sections.length })), ...rows);
+  dlg = infoDialog(t('chk.title'), ...[talkRow(), h('p', { class: 'hint' }, t('chk.summary', { n: res.length, total: doc.sections.length })), ...rows].filter(Boolean));
 }
 
 // Итоги тренировки: время на каждом слайде против темпа по заметкам (~130 слов в минуту)
@@ -994,6 +997,7 @@ async function renderHub() {
     if (filterTag && !projectsCache.some((p) => (p.tags || []).includes(filterTag))) filterTag = '';
     buildFilters();
     renderProjects();
+    showTips('hub');
   } catch (e) {
     toast(cleanErr(e), true);
   }
@@ -1277,6 +1281,7 @@ function openEditor(startTab = 'material') {
   histReset();
   show('editor');
   updateFactsBar();
+  setTimeout(() => showTips('editor'), 200);
 }
 
 function setTab(name) {
@@ -1438,7 +1443,7 @@ function notesBox(s, i) {
     },
   }, ico('spark'), t('notes.ai'));
   if ((s.notes || '').length > 120) ta.rows = 4;
-  return h('div', { class: 'notes-box' }, h('div', { class: 'notes-label' }, t('notes.label')), ta, h('div', { class: 'img-row' }, ai));
+  return h('div', { class: 'notes-box' }, h('div', { class: 'notes-label' }, t('notes.label')), ta, h('div', { class: 'img-row' }, ai, speakButton(() => s.notes)));
 }
 
 // Кнопки ИИ: переписать текст раздела
@@ -1613,6 +1618,7 @@ function syncDesignPanel() {
   $('dpSubtitle').value = doc.subtitle || '';
   $('dpFooter').value = doc.footer || '';
   $('dpThanks').checked = doc.thanks !== false;
+  $('dpMade').checked = !!doc.madeWith;
   $('dpAutoBg').checked = doc.autoBg !== false;
   $('bgClear').disabled = !doc.background;
   $('heroClear').disabled = !doc.heroPhoto;
@@ -1800,6 +1806,7 @@ function renderCards() {
     }, ico('trash')))));
   $('cardsEmpty').classList.toggle('hidden', doc.cards.length > 0);
   $('cardBadge').textContent = doc.cards.length;
+  updateDueBtn();
 }
 
 function cardsFromNotes() {
@@ -1879,6 +1886,7 @@ function startStudy(cards) {
 function answer(knows) {
   if (!deck || deck.i >= deck.queue.length) return;
   if (knows) deck.known++; else deck.missed.push(deck.queue[deck.i]);
+  srsRecord(deck.queue[deck.i], knows);
   deck.i++;
   deck.flipped = false;
   renderStudy();
@@ -1930,6 +1938,7 @@ function flipCard() {
 function exitStudy() {
   deck = null;
   show('editor');
+  renderCards();
 }
 
 $('studyExit').addEventListener('click', exitStudy);
@@ -1946,7 +1955,7 @@ function exportLabels() {
   return {
     question: t('x.question'), answer: t('x.answer'), thanks: t('x.thanks'), cardsWord: t('x.cardsWord'),
     cards: t('kind.cards'), notes: t('kind.notes'), sheetTerm: t('x.sheetTerm'), sheetPoint: t('x.sheetPoint'),
-    sheetQ: t('x.question'), sheetA: t('x.answer'), speakerNotes: t('notes.label'),
+    sheetQ: t('x.question'), sheetA: t('x.answer'), speakerNotes: t('notes.label'), madeWith: t('x.madeWith'),
   };
 }
 
@@ -1963,6 +1972,8 @@ async function chartPng(ch, D) {
 }
 
 async function doExport(format) {
+  if (format === 'png') return exportPng();
+  if (format === 'anki') return exportAnki();
   if (format === 'project') {
     try {
       await saveNow();
@@ -2014,7 +2025,7 @@ async function doExport(format) {
   }
 }
 
-document.querySelectorAll('.menu-list button').forEach((b) => b.addEventListener('click', () => {
+document.querySelectorAll('.menu-list button[data-fmt]').forEach((b) => b.addEventListener('click', () => {
   b.closest('details').open = false;
   doExport(b.dataset.fmt);
 }));
@@ -2083,9 +2094,10 @@ $('sLoadModels').addEventListener('click', async () => {
 });
 $('sReport').addEventListener('click', async () => {
   try {
-    await window.api.copyDiag();
+    const d = (await window.api.copyDiag()) || {};
     toast(t('s.reportDone'));
-    window.api.openUrl('https://github.com/Slide-mine-developer/slide-mind/issues/new');
+    const body = `${t('s.reportBody')}\n\n\n---\nSlide-Mind ${d.version || ''}\nOS: ${d.os || ''}\n`;
+    window.api.openUrl('https://github.com/Slide-mine-developer/slide-mind/issues/new?body=' + encodeURIComponent(body));
   } catch (e) { toast(cleanErr(e), true); }
 });
 
@@ -2180,7 +2192,7 @@ function showWelcome() {
     return b;
   }));
   fillLangs();
-  const done = () => { try { localStorage.setItem('sm-welcomed', '1'); } catch { /* ok */ } $('welcomeDialog').close(); };
+  const done = () => { try { localStorage.setItem('sm-welcomed', '1'); } catch { /* ok */ } $('welcomeDialog').close(); setTimeout(() => { if (!$('view-hub').classList.contains('hidden')) showTips('hub'); }, 100); };
   $('wKey').placeholder = 'AIza…';
   $('wGetKey').onclick = () => window.api.openUrl('https://aistudio.google.com/app/apikey');
   const wStatus = (msg, ok) => { $('wStatus').textContent = msg || ''; $('wStatus').className = 'status' + (ok ? ' ok' : msg ? ' err' : ''); };
@@ -2340,8 +2352,6 @@ async function checkForUpdate() {
   document.body.appendChild(bar);
 }
 
-init();
-setTimeout(checkForUpdate, 4000);
 
 // Метка версии в углу окна
 window.api.appVersion?.().then((v) => { const b = document.getElementById('verBadge'); if (b && v) b.textContent = 'Slide-Mind v' + v; }).catch(() => {});

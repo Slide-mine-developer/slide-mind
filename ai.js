@@ -288,6 +288,27 @@ async function generateQuiz(apiKey, p) {
   return { questions };
 }
 
+// Вопросы, которые могут задать на защите, с черновиками ответов
+async function generateDefense(apiKey, p) {
+  const { doc } = p;
+  const material = `${doc.title}\n` + (doc.sections || []).filter((s) => !s.sources)
+    .map((s) => `${s.heading}\n${(s.bullets || []).join('\n')}\n${s.notes || ''}`).join('\n\n');
+  const prompt = [
+    'You are a strict but fair examiner. List 8-10 questions the audience or a committee is most likely to ask after this talk, hardest and most probable first.',
+    ...ctxLines(p),
+    `Material:\n${material.slice(0, (p.provider === 'gemini' || !p.provider ? 30000 : p.provider === 'custom' ? 20000 : 7000))}`,
+    'For each question write a draft answer of 2-4 spoken sentences. Use facts from the material; where the material has no answer, say what the speaker should check or prepare instead of inventing numbers.',
+    'Return ONLY JSON in this format:',
+    '{"questions":[{"q":"question","a":"draft answer"}]}',
+  ].join('\n');
+  const r = await callAI(apiKey, prompt, p.model, p.uiLang, p.provider, p.baseUrl);
+  const arr = Array.isArray(r) ? r : r.questions;
+  if (!Array.isArray(arr)) throw new Error(I18N.t(p.uiLang, 'ai.format'));
+  const questions = arr.map((x) => ({ q: String((x && x.q) || ''), a: String((x && x.a) || '') })).filter((x) => x.q && x.a).slice(0, 10);
+  if (!questions.length) throw new Error(I18N.t(p.uiLang, 'ai.format'));
+  return { questions };
+}
+
 // Заметки докладчика для одного слайда
 async function generateNotes(apiKey, p) {
   const prompt = [
@@ -321,4 +342,4 @@ async function translateQuery(apiKey, p) {
   return q;
 }
 
-module.exports = { translateQuery, generateWithAI, generateCards, rewriteSection, generateQuiz, generateNotes, MODELS, GROQ_MODELS };
+module.exports = { translateQuery, generateWithAI, generateCards, rewriteSection, generateQuiz, generateNotes, generateDefense, MODELS, GROQ_MODELS };
