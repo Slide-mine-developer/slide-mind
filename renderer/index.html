@@ -39,6 +39,7 @@
         <select id="langQuick" class="side-select" title="Language"></select>
         <button id="themeBtn" class="nav-btn" data-i18n-title="hub.themeToggle"><svg class="i"><use href="#i-theme"/></svg><span data-i18n="hub.theme"></span></button>
         <button id="importBtn" class="nav-btn"><svg class="i"><use href="#i-download"/></svg><span data-i18n="hub.import"></span></button>
+        <button id="pptxBtn" class="nav-btn" data-i18n-title="hub.pptx"><svg class="i"><use href="#i-slides"/></svg><span data-i18n="hub.pptx"></span></button>
         <button id="shareBtn" class="nav-btn"><svg class="i"><use href="#i-plus"/></svg><span data-i18n="hub.share"></span></button>
         <button id="settingsBtn" class="nav-btn"><svg class="i"><use href="#i-sliders"/></svg><span data-i18n="hub.settings"></span></button>
         <button class="btn primary new-btn" data-new="slides"><svg class="i"><use href="#i-plus"/></svg><span data-i18n="hub.new"></span></button>
@@ -89,6 +90,16 @@
       <button id="presentBtn" class="btn" type="button"><svg class="i"><use href="#i-slides"/></svg><span data-i18n="ed.present"></span></button>
       <button id="quizBtn" class="btn" type="button"><svg class="i"><use href="#i-cards"/></svg><span data-i18n="quiz.btn"></span></button>
       <button id="designBtn" class="btn"><svg class="i"><use href="#i-pen"/></svg><span data-i18n="ed.design"></span></button>
+      <details id="moreMenu" class="menu">
+        <summary class="btn" data-i18n="ed.more"></summary>
+        <div class="menu-list">
+          <button type="button" data-act="to:slides" data-i18n="cv.slides"></button>
+          <button type="button" data-act="to:notes" data-i18n="cv.notes"></button>
+          <button type="button" data-act="to:cards" data-i18n="cv.cards"></button>
+          <button type="button" data-act="defense" data-i18n="def.title"></button>
+          <button type="button" data-act="sources" data-i18n="src.add"></button>
+        </div>
+      </details>
       <details id="exportMenu" class="menu">
         <summary class="btn primary"><svg class="i"><use href="#i-download"/></svg><span data-i18n="ed.download"></span></summary>
         <div class="menu-list">
@@ -98,6 +109,7 @@
           <button data-fmt="xlsx">Excel (.xlsx)</button>
           <button data-fmt="html" data-i18n="ex.html"></button>
           <button data-fmt="handout" data-i18n="ex.handout"></button>
+          <button data-fmt="png" data-i18n="ex.png"></button>
           <button data-fmt="project" data-i18n="proj.export"></button>
         </div>
       </details>
@@ -139,6 +151,7 @@
         <button id="cFromNotes" class="btn" data-i18n="c.fromNotes"></button>
         <button id="cAdd" class="btn" data-i18n="c.add"></button>
         <span class="spacer"></span>
+        <button id="cToday" class="btn" type="button"></button>
         <button id="cStudy" class="btn accent" data-i18n="c.study"></button>
         <details id="cardsMenu" class="menu">
           <summary class="btn"><svg class="i"><use href="#i-download"/></svg><span data-i18n="ed.download"></span></summary>
@@ -146,6 +159,7 @@
             <button data-fmt="cards-xlsx">Excel</button>
             <button data-fmt="cards-pdf">PDF</button>
             <button data-fmt="cards-pptx">PowerPoint</button>
+            <button data-fmt="anki">Anki (.txt)</button>
           </div>
         </details>
       </div>
@@ -174,6 +188,7 @@
         <p class="hint" data-i18n="dp.fontHint"></p>
         <button id="dpCatalog" class="btn" type="button" data-i18n="cat.open"></button>
         <button id="dpCustom" class="btn" type="button" data-i18n="dp.custom"></button>
+        <button id="dpSaveTpl" class="btn" type="button" data-i18n="my.save"></button>
 
         <h3 data-i18n="dp.tags"></h3>
         <input id="dpTags" data-i18n-ph="dp.tagsPh">
@@ -210,6 +225,7 @@
           <input id="dpFooter" data-i18n-ph="dp.footerPh">
         </label>
         <label class="check"><input id="dpThanks" type="checkbox"> <span data-i18n="dp.thanks"></span></label>
+        <label class="check"><input id="dpMade" type="checkbox"> <span data-i18n="dp.made"></span></label>
       </div>
     </aside>
   </section>
@@ -371,6 +387,8 @@
         <h3 data-i18n="s.data"></h3>
         <p class="hint" data-i18n="s.dataHint"></p>
         <button id="sOpenFolder" class="btn" data-i18n="s.openFolder"></button>
+        <button id="sBackup" class="btn" type="button" data-i18n="bk.save"></button>
+        <button id="sRestore" class="btn" type="button" data-i18n="bk.restore"></button>
         <button id="sReport" class="btn" type="button" data-i18n="s.report"></button>
       </section>
     </div>
@@ -387,5 +405,6 @@
   <script src="i18n.js"></script>
   <script src="templates.js"></script>
   <script src="renderer.js"></script>
+  <script src="extras.js"></script>
 </body>
 </html>

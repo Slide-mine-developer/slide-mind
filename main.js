@@ -3,7 +3,8 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { exportDoc } = require('./generators');
-const { translateQuery, generateWithAI, generateCards, rewriteSection, generateQuiz, generateNotes, MODELS, GROQ_MODELS } = require('./ai');
+const { translateQuery, generateWithAI, generateCards, rewriteSection, generateQuiz, generateNotes, generateDefense, MODELS, GROQ_MODELS } = require('./ai');
+const { parsePptx, planRestore } = require('./features.js');
 const DESIGNS = require('./renderer/designs.js');
 const I18N = require('./renderer/i18n.js');
 
@@ -44,8 +45,20 @@ const HEX6 = /^[0-9A-Fa-f]{6}$/;
 function cleanCustom(list) {
   const out = [];
   for (const x of Array.isArray(list) ? list : []) {
-    if (!x || !/^c-[\w-]{1,24}$/.test(String(x.id)) || !HEX6.test(String(x.bg1)) || !HEX6.test(String(x.accent))) continue;
+    if (!x || !/^c-[\w-]{1,24}$/.test(String(x.id))) continue;
+    const fonts = {
+      fHead: DESIGNS.fontOk(x.fHead) ? x.fHead : '', fBody: DESIGNS.fontOk(x.fBody) ? x.fBody : '',
+    };
+    // «Мой шаблон»: готовый шаблон + выбранные шрифты
+    if (x.base) {
+      if (!DESIGNS.LIST.some((d) => d.id === x.base && !d.custom)) continue;
+      out.push({ id: String(x.id), name: String(x.name || '').slice(0, 30) || 'Моя тема', base: String(x.base), ...fonts });
+      if (out.length >= 12) break;
+      continue;
+    }
+    if (!HEX6.test(String(x.bg1)) || !HEX6.test(String(x.accent))) continue;
     out.push({
+      ...fonts,
       id: String(x.id), name: String(x.name || '').slice(0, 30) || 'Моя тема', bg1: String(x.bg1).toUpperCase(),
       bg2: HEX6.test(String(x.bg2)) ? String(x.bg2).toUpperCase() : String(x.bg1).toUpperCase(),
       accent: String(x.accent).toUpperCase(), head: x.head === 'Onest' ? 'Onest' : 'Unbounded',
@@ -136,6 +149,7 @@ ipcMain.handle('ai:cards', (_e, params) => generateCards(...aiParams(params)));
 ipcMain.handle('ai:rewrite', (_e, params) => rewriteSection(...aiParams(params)));
 ipcMain.handle('ai:quiz', (_e, params) => generateQuiz(...aiParams(params)));
 ipcMain.handle('ai:notes', (_e, params) => generateNotes(...aiParams(params)));
+ipcMain.handle('ai:defense', (_e, params) => generateDefense(...aiParams(params)));
 
 // Список моделей «своего» сервиса (OpenAI-совместимый /models)
 ipcMain.handle('ai:models', async (_e, p) => {
@@ -175,7 +189,7 @@ ipcMain.handle('app:diag', () => {
     '--- log ---', tail,
   ].join('\n');
   clipboard.writeText(text);
-  return true;
+  return { version: app.getVersion(), os: `${process.platform} ${process.getSystemVersion ? process.getSystemVersion() : ''} (${process.arch})` };
 });
 
 // ---------- Свой файл как источник текста (.txt, .md, .docx) ----------
@@ -359,6 +373,95 @@ ipcMain.handle('proj:delete', (_e, id) => {
 });
 
 ipcMain.handle('app:openProjects', () => shell.openPath(projectsDir()));
+
+// ---------- Сохранение текста (список для Anki) ----------
+ipcMain.handle('file:saveText', async (e, p) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const safe = String((p && p.name) || 'Slide-Mind').replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 60) || 'Slide-Mind';
+  const r = await dialog.showSaveDialog(win, { defaultPath: safe + '.txt', filters: [{ name: 'TXT', extensions: ['txt'] }] });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, String((p && p.text) || ''), 'utf8');
+  return r.filePath;
+});
+
+// ---------- Резервная копия всех проектов ----------
+function allProjects() {
+  const out = [];
+  for (const f of fs.readdirSync(projectsDir())) {
+    if (!f.endsWith('.json')) continue;
+    try { out.push(JSON.parse(fs.readFileSync(path.join(projectsDir(), f), 'utf8'))); } catch { /* повреждённый файл */ }
+  }
+  return out;
+}
+ipcMain.handle('backup:export', async (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const day = new Date().toISOString().slice(0, 10);
+  const r = await dialog.showSaveDialog(win, { defaultPath: `Slide-Mind-backup-${day}.smbackup`, filters: [{ name: 'Slide-Mind', extensions: ['smbackup'] }] });
+  if (r.canceled || !r.filePath) return null;
+  const projects = allProjects();
+  fs.writeFileSync(r.filePath, JSON.stringify({ app: 'Slide-Mind', backup: 1, projects, customDesigns: loadSettings().customDesigns, templates: loadTemplates() }));
+  return { path: r.filePath, n: projects.length };
+});
+ipcMain.handle('backup:import', async (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Slide-Mind', extensions: ['smbackup'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const data = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
+  if (!data || data.app !== 'Slide-Mind' || !data.backup || !Array.isArray(data.projects)) throw new Error('bad file');
+  const plan = planRestore(data.projects, allProjects(), () => crypto.randomUUID());
+  for (const d of plan.write) fs.writeFileSync(projectPath(d.id), JSON.stringify(d));
+  // Свои темы и шаблоны добавляем к имеющимся, не заменяя
+  const st = loadSettings();
+  const have = new Set(st.customDesigns.map((x) => x.id));
+  const themes = cleanCustom([...st.customDesigns, ...(Array.isArray(data.customDesigns) ? data.customDesigns : []).filter((x) => x && !have.has(x.id))]);
+  fs.writeFileSync(settingsFile(), JSON.stringify({ ...st, customDesigns: themes }));
+  const tpls = loadTemplates();
+  const ids = new Set(tpls.map((x) => x.id));
+  const budget = { left: 8e6 };
+  for (const t of Array.isArray(data.templates) ? data.templates.slice(0, 60) : []) {
+    const p = cleanPack(t, budget);
+    if (p && !ids.has(p.id) && tpls.length < 60) tpls.push(p);
+  }
+  saveTemplates(tpls);
+  return { added: plan.added, copies: plan.copies, skipped: plan.skipped, bad: plan.bad, customDesigns: themes, templates: tpls };
+});
+
+// ---------- Открыть PowerPoint (.pptx) ----------
+ipcMain.handle('pptx:import', async (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'PowerPoint', extensions: ['pptx'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const file = r.filePaths[0];
+  if (fs.statSync(file).size > 150e6) throw new Error('big');
+  const res = await parsePptx(fs.readFileSync(file), require('jszip'));
+  return { ...res, fileName: path.basename(file).replace(/\.pptx$/i, '') };
+});
+
+// ---------- Слайды картинками (PNG) ----------
+// Папку выбирает пользователь и хранит только main-процесс; окно показывает слайд, main его снимает.
+let pngDir = null;
+ipcMain.handle('png:pick', async (e, title) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const safe = String(title || 'Slide-Mind').replace(/[\\/:*?"<>|.]/g, '').trim().slice(0, 60) || 'Slide-Mind';
+  let dir = path.join(r.filePaths[0], safe + ' PNG');
+  for (let n = 2; fs.existsSync(dir); n++) dir = path.join(r.filePaths[0], `${safe} PNG ${n}`);
+  fs.mkdirSync(dir);
+  pngDir = dir;
+  return dir;
+});
+ipcMain.handle('png:shot', async (e, { rect, index }) => {
+  if (!pngDir) throw new Error('no folder');
+  const n = Math.max(1, Math.min(999, Math.round(Number(index)) || 1));
+  const box = { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) };
+  if (!(box.width > 100 && box.height > 50)) throw new Error('rect');
+  let img = await e.sender.capturePage(box);
+  if (img.isEmpty()) throw new Error('capture');
+  img = img.resize({ width: 1920, height: 1080, quality: 'best' });
+  fs.writeFileSync(path.join(pngDir, `${String(n).padStart(2, '0')}.png`), img.toPNG());
+  return true;
+});
 
 // ---------- Картинки ----------
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif' };

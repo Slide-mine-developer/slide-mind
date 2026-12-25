@@ -559,7 +559,7 @@ function titleSlide(pres, D, doc, lab, kicker, assets) {
 function thanksSlide(pres, D, doc, lab, assets) {
   const slide = pres.addSlide({ masterName: 'MAIN' });
   if (assets && assets.slideBg && assets.slideBg.thanks) slide.background = { data: stripData(assets.slideBg.thanks) };
-  if (D.tl) { freeTitle(slide, D, lab.thanks, doc.title || '', { ...D.tl, y: 1.7, h: 1.4, size: 52, ...(D.tlT || {}) }); return; }
+  if (D.tl) { freeTitle(slide, D, lab.thanks, doc.title || '', { ...D.tl, y: 1.7, h: 1.4, size: 52, ...(D.tlT || {}) }); return slide; }
   glass(pres, slide, D, 2.0, 1.6, 6.0, 2.3);
   slide.addText(lab.thanks, {
     x: 2.2, y: 1.8, w: 5.6, h: 1.4, fontSize: 32, bold: true, color: D.c.cardText,
@@ -568,6 +568,7 @@ function thanksSlide(pres, D, doc, lab, assets) {
   slide.addText(doc.title || '', {
     x: 2.2, y: 3.2, w: 5.6, h: 0.5, fontSize: 12, color: D.c.cardMuted, fontFace: D.font.body, align: 'center', margin: 0,
   });
+  return slide;
 }
 
 async function toPptx(doc, filePath, ctx) {
@@ -576,15 +577,19 @@ async function toPptx(doc, filePath, ctx) {
   const lab = ctx.labels;
   const pres = newDeck(PptxGenJS, doc, D, ctx.assets);
 
-  titleSlide(pres, D, doc, lab, KU(D, doc.kicker || lab.notes || ''), ctx.assets);
+  let lastSlide = titleSlide(pres, D, doc, lab, KU(D, doc.kicker || lab.notes || ''), ctx.assets);
   (doc.sections || []).forEach((s, i) => {
     const sl = pres.addSlide({ masterName: 'MAIN' });
+    lastSlide = sl;
     const sb = ctx.assets && ctx.assets.slideBg && ctx.assets.slideBg.sec && ctx.assets.slideBg.sec[i];
     if (sb) sl.background = { data: stripData(sb) };
     drawSection(pres, sl, D, doc, s, i, ctx.assets);
     if (s.notes && String(s.notes).trim()) sl.addNotes(String(s.notes));
   });
-  if (doc.thanks !== false) thanksSlide(pres, D, doc, lab, ctx.assets);
+  if (doc.thanks !== false) lastSlide = thanksSlide(pres, D, doc, lab, ctx.assets);
+  if (doc.madeWith && lastSlide) {
+    lastSlide.addText(lab.madeWith || 'Slide-Mind', { x: 0.6, y: 5.15, w: 3.5, h: 0.3, fontSize: 10, color: D.c.footer, fontFace: D.font.body, margin: 0 });
+  }
   await pres.writeFile({ fileName: filePath });
 }
 

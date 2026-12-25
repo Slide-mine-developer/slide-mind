@@ -16,6 +16,20 @@
 
   // Семейства: «Аврора» (градиент + светлая панель), «Питч» (светлый/тёмный, рамки),
   // «Сцена» (тёмный фон и мятные карточки), «Хром» (чёрный, глянцевые формы).
+  // Заготовки декора. Плоский прямоугольник: x, y, w — доли ширины слайда и высоты, h — доля высоты.
+  const box = (x, y, w, h, c, a = 1) => ({ t: 'area', k: 'solid', x, y, w, h, c, a });
+  // Уголки по четырём сторонам листа (как на чертеже)
+  const corners = (x, y, c) => [
+    box(x, y, 0.055, 0.004, c), box(x, y, 0.0025, 0.098, c),
+    box(1 - x - 0.055, y, 0.055, 0.004, c), box(1 - x - 0.0025, y, 0.0025, 0.098, c),
+    box(x, 1 - y - 0.004, 0.055, 0.004, c), box(x, 1 - y - 0.098, 0.0025, 0.098, c),
+    box(1 - x - 0.055, 1 - y - 0.004, 0.055, 0.004, c), box(1 - x - 0.0025, 1 - y - 0.098, 0.0025, 0.098, c),
+  ];
+  // Размерная линия с засечками
+  const ruler = (x, y, w, c) => [box(x, y, w, 0.003, c), box(x, y - 0.015, 0.002, 0.033, c), box(x + w, y - 0.015, 0.002, 0.033, c)];
+  // Арка: полукруг сверху и прямоугольник до низа слайда (cx, cy — центр полукруга, r — радиус в долях ширины)
+  const arch = (cx, cy, r, c, end = 1) => [{ t: 'half', x: cx, y: cy, s: r, c }, box(cx - r, cy - 0.001, r * 2, end - cy + 0.001, c)];
+
   const LIST = [
     {
       id: 'aurora', dark: false, kickless: true, hbold: false, cat: 'light',
@@ -246,14 +260,14 @@
       font: { head: 'Georgia', body: 'Georgia' }, doc: { accent: 'B3261E', band: ['6B0F0A', 'B3261E'], font: 'Georgia', paper: 'FFFFFF' },
       deco: {
         title: [
-          { t: 'rect', x: 0.5, y: 0.085, w: 0.9, h: 0.0012, c: 'F6E3BD', a: 0.5 }, { t: 'rect', x: 0.5, y: 0.915, w: 0.9, h: 0.0012, c: 'F6E3BD', a: 0.5 },
+          { t: 'rect', x: 0.5, y: 0.085, w: 0.9, h: 0.0012, c: 'F6E3BD', a: 0.5 }, { t: 'rect', x: 0.5, y: 0.895, w: 0.9, h: 0.0012, c: 'F6E3BD', a: 0.5 },
         ],
         content: [
-          [{ t: 'rect', x: 0.5, y: 0.945, w: 0.88, h: 0.0012, c: 'F6E3BD', a: 0.4 }],
-          [{ t: 'rect', x: 0.5, y: 0.945, w: 0.88, h: 0.0012, c: 'F6E3BD', a: 0.4 }, { t: 'rect', x: 0.06, y: 0.945, w: 0.06, h: 0.008, c: 'FF8A73', a: 1 }],
+          [{ t: 'rect', x: 0.5, y: 0.902, w: 0.88, h: 0.0012, c: 'F6E3BD', a: 0.4 }],
+          [{ t: 'rect', x: 0.5, y: 0.902, w: 0.88, h: 0.0012, c: 'F6E3BD', a: 0.4 }, { t: 'rect', x: 0.06, y: 0.902, w: 0.06, h: 0.008, c: 'FF8A73', a: 1 }],
         ],
         thanks: [
-          { t: 'rect', x: 0.5, y: 0.085, w: 0.9, h: 0.0012, c: 'F6E3BD', a: 0.5 }, { t: 'rect', x: 0.5, y: 0.915, w: 0.9, h: 0.0012, c: 'F6E3BD', a: 0.5 },
+          { t: 'rect', x: 0.5, y: 0.085, w: 0.9, h: 0.0012, c: 'F6E3BD', a: 0.5 }, { t: 'rect', x: 0.5, y: 0.895, w: 0.9, h: 0.0012, c: 'F6E3BD', a: 0.5 },
         ],
       },
       tlT: { size: 58 },
@@ -283,6 +297,115 @@
         ],
       },
       tlT: { x: 0.8, w: 6.2, y: 1.7, h: 1.4, size: 48, align: 'left' },
+    },
+    // ---- строгие и редакционные ----
+    {
+      id: 'academic', dark: false, kickless: true, hbold: true, cat: 'light',
+      name: { ru: 'Академический', ro: 'Academic', en: 'Academic' },
+      bg: { base: ['FFFFFF', 'FFFFFF'], angle: 180 },
+      card: { fill: 'F4F6FA', transp: 0, line: 'DBE1EC', lineTransp: 0, shadow: false, radius: 0.03 },
+      c: { title: '14264A', kicker: '8A6D25', footer: '7A8499', cardText: '14264A', cardMuted: '505B74', accent: '1F3A6E', accent2: 'B8953F' },
+      tl: { x: 0.8, y: 0.75, w: 8.4, h: 2.35, size: 44, align: 'left', valign: 'bottom', color: 'FFFFFF', sub: 'E4C877' },
+      tlT: { y: 0.9, h: 2.2, size: 44 },
+      font: { head: 'Cambria', body: 'Calibri' }, doc: { accent: '1F3A6E', band: ['14264A', '1F3A6E'], font: 'Calibri', paper: 'FFFFFF' },
+      deco: {
+        title: [box(0, 0, 1, 0.72, '14264A'), box(0, 0.72, 1, 0.012, 'B8953F')],
+        content: [
+          [box(0, 0, 1, 0.016, '14264A'), box(0.06, 0.272, 0.055, 0.008, 'B8953F')],
+          [box(0, 0, 0.018, 1, '14264A'), box(0.06, 0.272, 0.055, 0.008, 'B8953F')],
+        ],
+        thanks: [box(0, 0, 1, 0.72, '14264A'), box(0, 0.72, 1, 0.012, 'B8953F')],
+      },
+    },
+    {
+      id: 'swiss', dark: false, kickless: true, hbold: true, cat: 'light',
+      name: { ru: 'Швейцарская сетка', ro: 'Grilă elvețiană', en: 'Swiss grid' },
+      bg: { base: ['FFFFFF', 'FFFFFF'], angle: 180 },
+      card: { fill: 'F2F2F2', transp: 0, line: 'E2E2E2', lineTransp: 0, shadow: false, radius: 0.001 },
+      c: { title: '0A0A0A', kicker: 'D71F17', footer: '6E6E6E', cardText: '0A0A0A', cardMuted: '454545', accent: 'D71F17', accent2: '0A0A0A' },
+      tl: { x: 0.6, y: 1.9, w: 5.3, h: 2.4, size: 46, align: 'left', valign: 'bottom', color: '0A0A0A', sub: '454545' },
+      tlT: { x: 4.3, y: 1.5, w: 5.1, h: 2.0, size: 46 },
+      font: { head: 'Arial', body: 'Arial' }, doc: { accent: 'D71F17', band: ['0A0A0A', 'D71F17'], font: 'Arial', paper: 'FFFFFF' },
+      deco: {
+        title: [box(0.63, 0, 0.37, 0.895, 'D71F17'), box(0.06, 0.09, 0.12, 0.014, '0A0A0A')],
+        content: [
+          [box(0.06, 0.05, 0.88, 0.007, '0A0A0A')],
+          [box(0.957, 0.07, 0.02, 0.036, 'D71F17'), box(0.06, 0.902, 0.88, 0.0025, '0A0A0A')],
+        ],
+        thanks: [box(0, 0, 0.37, 0.895, 'D71F17'), box(0.82, 0.09, 0.12, 0.014, '0A0A0A')],
+      },
+    },
+    {
+      id: 'blueprint', dark: true, kickless: true, hbold: true, cat: 'dark',
+      name: { ru: 'Чертёж', ro: 'Schiță tehnică', en: 'Blueprint' },
+      bg: { base: ['10305A', '0B2344'], angle: 160, pattern: 'grid', patternColor: '2B578F' },
+      card: { fill: '143761', transp: 0, line: '4F7DB8', lineTransp: 0, shadow: false, radius: 0.02 },
+      c: { title: 'FFFFFF', kicker: '7FD8FF', footer: '9BBAE0', cardText: 'FFFFFF', cardMuted: 'C6D9F2', accent: '7FD8FF', accent2: 'FFC857' },
+      tl: { x: 0.9, y: 1.25, w: 8.2, h: 2.2, size: 46, align: 'left', valign: 'bottom', color: 'FFFFFF', sub: '7FD8FF' },
+      tlT: { y: 1.4, h: 2.0, size: 52 },
+      font: { head: 'Bahnschrift', body: 'Segoe UI' }, doc: { accent: '1F5F99', band: ['0B2344', '1F5F99'], font: 'Segoe UI', paper: 'FFFFFF' },
+      deco: {
+        title: [...corners(0.02, 0.03, 'C6D9F2'), ...ruler(0.09, 0.86, 0.5, '7FD8FF')],
+        content: [
+          [box(0.022, 0.04, 0.035, 0.004, '7FD8FF'), box(0.022, 0.04, 0.0025, 0.062, '7FD8FF'), box(0.943, 0.956, 0.035, 0.004, '7FD8FF'), box(0.976, 0.898, 0.0025, 0.062, '7FD8FF')],
+          [...ruler(0.06, 0.935, 0.22, '7FD8FF')],
+        ],
+        thanks: [...corners(0.02, 0.03, 'C6D9F2'), ...ruler(0.09, 0.86, 0.5, '7FD8FF')],
+      },
+    },
+    {
+      id: 'editorial-white', dark: false, kickless: true, hbold: true, cat: 'light',
+      name: { ru: 'Журнал: белый', ro: 'Revistă: alb', en: 'Editorial: white' },
+      bg: { base: ['FBFBF9', 'FBFBF9'], angle: 180 },
+      card: { fill: 'F0EFEA', transp: 0, line: 'DDDBD3', lineTransp: 0, shadow: false, radius: 0.01 },
+      c: { title: '111111', kicker: 'A80F27', footer: '77736C', cardText: '111111', cardMuted: '4C4944', accent: 'A80F27', accent2: '111111' },
+      tl: { x: 0.8, y: 1.35, w: 8.4, h: 2.2, size: 54, align: 'center', valign: 'middle', color: '111111', sub: 'A80F27' },
+      tlT: { size: 56 },
+      font: { head: 'Palatino Linotype', body: 'Palatino Linotype' }, doc: { accent: 'A80F27', band: ['111111', '3A3A3A'], font: 'Palatino Linotype', paper: 'FFFFFF' },
+      deco: {
+        title: [box(0.05, 0.072, 0.9, 0.016, '111111'), box(0.05, 0.102, 0.9, 0.003, '111111'), box(0.05, 0.855, 0.9, 0.003, '111111'), box(0.05, 0.872, 0.9, 0.016, '111111')],
+        content: [
+          [box(0.06, 0.047, 0.88, 0.012, '111111')],
+          [box(0.06, 0.268, 0.88, 0.003, '111111')],
+        ],
+        thanks: [box(0.05, 0.072, 0.9, 0.016, '111111'), box(0.05, 0.102, 0.9, 0.003, '111111'), box(0.05, 0.855, 0.9, 0.003, '111111'), box(0.05, 0.872, 0.9, 0.016, '111111')],
+      },
+    },
+    {
+      id: 'editorial-forest', dark: true, kickless: true, hbold: false, cat: 'dark',
+      name: { ru: 'Журнал: лес', ro: 'Revistă: pădure', en: 'Editorial: forest' },
+      bg: { base: ['123A2E', '123A2E'], angle: 180 },
+      card: { fill: 'F2EBD9', transp: 0, line: 'D9CFB4', lineTransp: 0, shadow: false, radius: 0.02 },
+      c: { title: 'F2EBD9', kicker: 'E8B96B', footer: 'A9C2B4', cardText: '123A2E', cardMuted: '3F5E50', accent: 'B8741A', accent2: 'E8B96B' },
+      tl: { x: 0.7, y: 1.0, w: 5.9, h: 2.5, size: 50, align: 'left', valign: 'bottom', color: 'F2EBD9', sub: 'E8B96B' },
+      tlT: { x: 3.75, w: 5.7, y: 1.0, h: 2.4, size: 52 },
+      font: { head: 'Georgia', body: 'Georgia' }, doc: { accent: '1F5443', band: ['123A2E', '1F5443'], font: 'Georgia', paper: 'FFFFFF' },
+      deco: {
+        title: [...arch(0.825, 0.43, 0.125, '1F5443', 0.89), ...arch(0.825, 0.47, 0.085, 'E8B96B', 0.89), box(0.06, 0.89, 0.89, 0.003, 'F2EBD9', 0.45)],
+        content: [
+          [box(0.06, 0.902, 0.88, 0.003, 'F2EBD9', 0.45)],
+          [{ t: 'half', x: 0.05, y: 1.0, s: 0.035, c: 'E8B96B', a: 1 }],
+        ],
+        thanks: [...arch(0.175, 0.43, 0.125, '1F5443', 0.89), ...arch(0.175, 0.47, 0.085, 'E8B96B', 0.89), box(0.05, 0.89, 0.89, 0.003, 'F2EBD9', 0.45)],
+      },
+    },
+    {
+      id: 'corp-peaks', dark: false, kickless: true, hbold: true, cat: 'light',
+      name: { ru: 'Корпоратив: горы', ro: 'Corporate: munți', en: 'Corporate: peaks' },
+      bg: { base: ['FFFFFF', 'FFFFFF'], angle: 180 },
+      card: { fill: 'EDF2F7', transp: 0, line: 'D0DCE8', lineTransp: 0, shadow: false, radius: 0.04 },
+      c: { title: '10233B', kicker: '2C5F8A', footer: '6C7D91', cardText: '10233B', cardMuted: '4A5A70', accent: '2C5F8A', accent2: '7FA8C9' },
+      tl: { x: 0.7, y: 0.4, w: 8.6, h: 1.55, size: 42, align: 'left', valign: 'bottom', color: '10233B', sub: '4A5A70' },
+      tlT: { y: 0.4, h: 1.55, size: 48 },
+      font: CORP, doc: { accent: '2C5F8A', band: ['10233B', '2C5F8A'], font: 'Open Sans', paper: 'FFFFFF' },
+      deco: {
+        title: [{ t: 'area', k: 'peaks', x: 0, y: 0.42, w: 1, h: 0.482, c: '12324F', c2: 'FFFFFF', seed: 5 }],
+        content: [
+          [box(0, 0, 0.018, 1, '2C5F8A')],
+          [{ t: 'area', k: 'peaks', x: 0, y: 0.89, w: 0.46, h: 0.11, c: '12324F', c2: 'FFFFFF', seed: 8 }],
+        ],
+        thanks: [{ t: 'area', k: 'peaks', x: 0, y: 0.42, w: 1, h: 0.482, c: '12324F', c2: 'FFFFFF', seed: 11 }],
+      },
     },
   ];
 
@@ -322,14 +445,19 @@
   const photoBg = () => false; // картинки только в аккуратных рамках, не под текстом
 
   function makeCustom(o) {
+    const nm2 = { ru: String(o.name || 'Моя тема'), ro: String(o.name || 'Tema mea'), en: String(o.name || 'My theme') };
+    if (o.base) {
+      const B = LIST.find((d) => d.id === o.base && !d.custom) || LIST[0];
+      return { ...withFonts(B, o.fHead, o.fBody), id: String(o.id), custom: true, name: nm2, author: '' };
+    }
     const bg1 = HEX.test(o.bg1 || '') ? o.bg1.toUpperCase() : '1B1B2F';
     const bg2 = HEX.test(o.bg2 || '') ? o.bg2.toUpperCase() : bg1;
     const ac = HEX.test(o.accent || '') ? o.accent.toUpperCase() : '007AFF';
     const ac2 = HEX.test(o.accent2 || '') ? o.accent2.toUpperCase() : ac;
     const dark = lum(bg1) < 0.5;
     const head = o.head === 'Onest' ? 'Onest' : 'Unbounded';
-    return {
-      id: String(o.id), custom: true, dark, name: { ru: String(o.name || 'Моя тема'), ro: String(o.name || 'Tema mea'), en: String(o.name || 'My theme') },
+    return withFonts({
+      id: String(o.id), custom: true, dark, name: nm2,
       bg: { base: [bg1, bg2], angle: 160, blobs: [[0.85, 0.2, 0.45, ac, 0.28]] },
       card: dark ? GLASS : { fill: 'FFFFFF', transp: 0, line: 'FFFFFF', lineTransp: 100, shadow: true, radius: 0.22 },
       cat: o.cat || (dark ? 'dark' : 'light'), author: o.author ? String(o.author).slice(0, 40) : '',
@@ -339,7 +467,7 @@
       deco: o.deco && typeof o.deco === 'object' ? o.deco : null,
       font: { head, body: 'Onest' },
       doc: { accent: ac, band: dark ? [bg1, ac] : [ac, shade(ac, 0.6)], font: 'Onest', paper: 'FFFFFF' },
-    };
+    }, o.fHead, o.fBody);
   }
   // Список фигур декора для слайда: kind = title | content | thanks, idx = номер слайда (чередует варианты)
   function decoFor(D, kind, idx = 0) {

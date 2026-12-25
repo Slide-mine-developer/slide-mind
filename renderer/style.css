@@ -822,3 +822,18 @@ dialog.info-dlg::backdrop { background: rgba(8, 12, 24, .55); }
 .facts-bar span { flex: 1; }
 .facts-bar.hidden { display: none; }
 :root[data-theme="dark"] .facts-bar { background: #3a3114; color: #f3e2a8; border-color: #5a4b1c; }
+
+/* ---------- Дополнительные возможности ---------- */
+.tip { position: fixed; z-index: 60; width: 270px; padding: 14px; background: var(--card); color: var(--text); border: 2px solid var(--brand); border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.22); }
+.tip p { margin: 0 0 10px; font-size: 14px; }
+.tip-row { display: flex; gap: 8px; }
+.talk-box { margin-bottom: 8px; }
+.talk-min { width: 110px; display: block; margin-top: 4px; }
+.def-a { margin: 4px 0 0; }
+.tx.foot.left { text-align: left; justify-content: flex-start; }
+.png-stage { position: fixed; inset: 0; z-index: 2147483647; background: #000; display: grid; place-items: center; }
+.png-box .slide { border-radius: 0; box-shadow: none; }
+.topbar .title-input { min-width: 90px; }
+.topbar { flex-wrap: wrap; row-gap: 8px; }
+.topbar .btn { flex-shrink: 0; white-space: nowrap; }
+.topbar .title-input { flex: 1 1 180px; min-width: 160px; }

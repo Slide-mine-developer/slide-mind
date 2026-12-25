@@ -244,6 +244,38 @@ const Paint = (() => {
     }
   }
 
+  // Горные хребты слоями с дымкой: дальние светлые, ближние тёмные
+  function peaksPaint(ctx, x, y, w, h, o, D) {
+    const c1 = tone(D, o.c || '12324F'), c2 = tone(D, o.c2 || 'FFFFFF'), r = rng(o.seed || 5);
+    const mix = (k) => [0, 2, 4].map((i) => Math.round(parseInt(c2.slice(i, i + 2), 16) * (1 - k) + parseInt(c1.slice(i, i + 2), 16) * k));
+    const rgb = (v, al = 1) => `rgba(${v[0]},${v[1]},${v[2]},${al})`;
+    const sky = ctx.createLinearGradient(0, y, 0, y + h * 0.7);
+    sky.addColorStop(0, rgb(mix(0))); sky.addColorStop(1, rgb(mix(0.14)));
+    ctx.fillStyle = sky; ctx.fillRect(x, y, w, h);
+    for (let L = 0; L < 4; L++) {
+      // Ломаная «хребта»: несколько опорных точек и всё более мелкие изломы между ними
+      let pts = Array.from({ length: 4 }, () => r() - 0.5), rough = 0.55;
+      for (let k = 0; k < 6; k++) {
+        const next = [];
+        for (let i = 0; i < pts.length - 1; i++) next.push(pts[i], (pts[i] + pts[i + 1]) / 2 + (r() - 0.5) * rough);
+        next.push(pts[pts.length - 1]);
+        pts = next; rough *= 0.54;
+      }
+      const base = y + h * (0.36 + L * 0.17), amp = h * (0.34 - L * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(x, y + h);
+      pts.forEach((v, i) => ctx.lineTo(x + (w * i) / (pts.length - 1), base + v * amp));
+      ctx.lineTo(x + w, y + h);
+      ctx.closePath();
+      ctx.fillStyle = rgb(mix(0.3 + L * 0.23));
+      ctx.fill();
+      // дымка у подножия, чтобы слои разделялись
+      const fog = ctx.createLinearGradient(0, base, 0, base + h * 0.2);
+      fog.addColorStop(0, rgb(mix(0), 0)); fog.addColorStop(1, rgb(mix(0), L < 3 ? 0.34 : 0));
+      ctx.fillStyle = fog; ctx.fillRect(x, base, w, h * 0.2);
+    }
+  }
+
   // Область (прямоугольник или круг) с «фото-подобной» заливкой
   function paintArea(ctx, w, h, D, s, hero) {
     const circle = s.shape === 'circle';
@@ -254,13 +286,14 @@ const Paint = (() => {
     ctx.globalAlpha = num(s.a, 1, 0, 1);
     ctx.beginPath(); if (circle) ctx.arc(x + aw / 2, y + ah / 2, aw / 2, 0, Math.PI * 2); else ctx.rect(x, y, aw, ah);
     ctx.clip();
-    if (hero && (s.k === 'sky' || s.k === 'mesh')) {
+    if (hero && ['sky', 'mesh', 'peaks'].includes(s.k)) {
       // Своё фото вместо нарисованного узора: «cover» по области
       const k = Math.max(aw / hero.naturalWidth, ah / hero.naturalHeight), dw = hero.naturalWidth * k, dh = hero.naturalHeight * k;
       ctx.drawImage(hero, x + (aw - dw) / 2, y + (ah - dh) / 2, dw, dh);
     } else if (s.k === 'sky') skyPaint(ctx, x, y, aw, ah, s, D);
     else if (s.k === 'mesh') meshPaint(ctx, x, y, aw, ah, s, D);
     else if (s.k === 'facets') facetPaint(ctx, x, y, aw, ah, s, D);
+    else if (s.k === 'peaks') peaksPaint(ctx, x, y, aw, ah, s, D);
     else { ctx.fillStyle = DESIGNS.css(tone(D, s.c), 1); ctx.fillRect(x, y, aw, ah); }
     ctx.restore();
   }
