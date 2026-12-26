@@ -298,8 +298,189 @@ const Paint = (() => {
     ctx.restore();
   }
 
+  // ---------- Новогодний декор: ёлки, сугробы, игрушки, гирлянда ----------
+  const TAU = Math.PI * 2;
+  function glow(ctx, x, y, r, color, a) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, DESIGNS.css(color, a)); g.addColorStop(1, DESIGNS.css(color, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+  }
+
+  function snowflake(ctx, x, y, r, rot) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+    ctx.lineWidth = Math.max(0.6, r * 0.11); ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      ctx.rotate(TAU / 6);
+      ctx.moveTo(0, 0); ctx.lineTo(0, -r);
+      for (const [at, len] of [[0.45, 0.32], [0.72, 0.22]]) {
+        ctx.moveTo(-r * len, -r * (at + len * 0.8)); ctx.lineTo(0, -r * at); ctx.lineTo(r * len, -r * (at + len * 0.8));
+      }
+    }
+    ctx.stroke(); ctx.restore();
+  }
+
+  // Мягкий снег разного размера; узорные снежинки только по краям, чтобы не мешать тексту
+  function flurry(ctx, w, h, s) {
+    const r = rng(s.seed || 5), color = s.c || 'FFFFFF', a = s.a == null ? 1 : s.a;
+    for (let i = 0; i < (s.n || 90); i++) {
+      const x = r() * w, y = r() * h, size = w * (0.0012 + r() * r() * 0.0036);
+      glow(ctx, x, y, size * 1.8, color, a * (0.35 + r() * 0.65));
+    }
+    ctx.strokeStyle = DESIGNS.css(color, a * 0.6);
+    for (let i = 0; i < (s.big || 0); i++) {
+      const side = i % 2, x = w * (side ? 0.72 + r() * 0.26 : 0.02 + r() * 0.26), y = h * (0.05 + r() * 0.6);
+      snowflake(ctx, x, y, w * (0.008 + r() * 0.012), r());
+    }
+  }
+
+  // Пушистая ель: ярусы с провисающими ветками, сверху вниз шире
+  function fir(ctx, w, h, s) {
+    const x = s.x * w, base = s.y * h, H = s.s * w, half = H * 0.34, tiers = 6;
+    ctx.fillStyle = DESIGNS.css(s.trunk || '4A3426');
+    ctx.fillRect(x - H * 0.035, base - H * 0.1, H * 0.07, H * 0.12);
+    for (let i = 0; i < tiers; i++) {
+      const k = i / tiers;
+      const top = base - H * (0.42 + k * 0.62), bottom = base - H * (0.07 + k * 0.74), wd = half * (1 - k * 0.72);
+      const g = ctx.createLinearGradient(x - wd, 0, x + wd, 0);
+      g.addColorStop(0, DESIGNS.css(s.c2)); g.addColorStop(0.5, DESIGNS.css(s.c2)); g.addColorStop(0.52, DESIGNS.css(s.c)); g.addColorStop(1, DESIGNS.css(s.c));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(x, top);
+      ctx.quadraticCurveTo(x + wd * 0.3, bottom - (bottom - top) * 0.3, x + wd, bottom);
+      const n = 5;
+      for (let j = 1; j <= n; j++) {
+        const px = x + wd - (2 * wd * j) / n, mx = px + wd / n;
+        ctx.quadraticCurveTo(mx, bottom - H * 0.055, px, bottom + (j === n ? 0 : H * 0.012));
+      }
+      ctx.quadraticCurveTo(x - wd * 0.3, bottom - (bottom - top) * 0.3, x, top);
+      ctx.fill();
+      if (s.snow) {
+        ctx.fillStyle = DESIGNS.css(s.snow, 0.92);
+        ctx.beginPath();
+        ctx.moveTo(x, top);
+        ctx.quadraticCurveTo(x + wd * 0.16, top + (bottom - top) * 0.34, x + wd * 0.44, top + (bottom - top) * 0.54);
+        ctx.quadraticCurveTo(x + wd * 0.2, top + (bottom - top) * 0.42, x + wd * 0.06, top + (bottom - top) * 0.52);
+        ctx.quadraticCurveTo(x - wd * 0.12, top + (bottom - top) * 0.36, x - wd * 0.42, top + (bottom - top) * 0.55);
+        ctx.quadraticCurveTo(x - wd * 0.16, top + (bottom - top) * 0.34, x, top);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Плавный холм снега: pts — высоты (доли h), равномерно по ширине
+  function hill(ctx, w, h, s) {
+    const p = s.pts.map((y, i) => [(w * i) / (s.pts.length - 1), y * h]);
+    const top = Math.min(...p.map((q) => q[1]));
+    const g = ctx.createLinearGradient(0, top, 0, h);
+    g.addColorStop(0, DESIGNS.css(s.c)); g.addColorStop(1, DESIGNS.css(s.c2 || s.c));
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(0, h + 2); ctx.lineTo(0, p[0][1]);
+    for (let i = 0; i < p.length - 1; i++) {
+      const mx = (p[i][0] + p[i + 1][0]) / 2;
+      ctx.bezierCurveTo(mx, p[i][1], mx, p[i + 1][1], p[i + 1][0], p[i + 1][1]);
+    }
+    ctx.lineTo(w, h + 2); ctx.closePath(); ctx.fill();
+  }
+
+  function moon(ctx, w, h, s) {
+    const x = s.x * w, y = s.y * h, r = s.s * w;
+    glow(ctx, x, y, r * 4.5, 'FFE9A8', 0.28);
+    ctx.fillStyle = '#FFEDB5';
+    ctx.beginPath();
+    ctx.arc(x, y, r, -Math.PI * 0.42, Math.PI * 0.72, false);
+    ctx.bezierCurveTo(x + r * 0.15, y + r * 0.72, x + r * 0.72, y - r * 0.05, x + r * Math.cos(-Math.PI * 0.42), y + r * Math.sin(-Math.PI * 0.42));
+    ctx.fill();
+  }
+
+  // Ёлочный шар на нитке: объём, блик, золотая кайма и крышечка
+  function bauble(ctx, w, h, s) {
+    const x = s.x * w, y = s.y * h, r = s.s * w;
+    ctx.strokeStyle = 'rgba(240,205,130,.85)'; ctx.lineWidth = Math.max(1, w * 0.0011);
+    ctx.beginPath(); ctx.moveTo(x, -2); ctx.lineTo(x, y - r * 1.32); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y - r * 1.3, r * 0.11, 0, TAU); ctx.stroke();
+    const cap = ctx.createLinearGradient(x - r * 0.3, 0, x + r * 0.3, 0);
+    cap.addColorStop(0, '#9A742C'); cap.addColorStop(0.45, '#FFE9A8'); cap.addColorStop(1, '#A87F30');
+    ctx.fillStyle = cap; ctx.fillRect(x - r * 0.26, y - r * 1.2, r * 0.52, r * 0.3);
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = r * 0.45; ctx.shadowOffsetY = r * 0.2;
+    const g = ctx.createRadialGradient(x - r * 0.38, y - r * 0.4, r * 0.05, x, y, r * 1.05);
+    g.addColorStop(0, DESIGNS.css(s.c2)); g.addColorStop(0.42, DESIGNS.css(s.c)); g.addColorStop(1, DESIGNS.css(s.c3));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.clip();
+    ctx.strokeStyle = 'rgba(255,236,180,.75)'; ctx.lineWidth = r * 0.06;
+    for (const dy of [-0.14, 0.22]) {
+      ctx.beginPath(); ctx.moveTo(x - r, y + r * (dy - 0.12));
+      ctx.quadraticCurveTo(x, y + r * (dy + 0.3), x + r, y + r * (dy - 0.12)); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    ctx.beginPath(); ctx.ellipse(x - r * 0.4, y - r * 0.48, r * 0.22, r * 0.12, -0.6, 0, TAU); ctx.fill();
+  }
+
+  // Еловая ветка из угла: изогнутый стебель, боковые веточки и хвоя
+  function sprig(ctx, w, h, s) {
+    const r = rng(s.seed || 11), L = s.s * w;
+    const needles = (x0, y0, cx, cy, x1, y1, len) => {
+      const steps = Math.max(12, Math.round(Math.hypot(x1 - x0, y1 - y0) / (w * 0.0035)));
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps, u = 1 - t;
+        const px = u * u * x0 + 2 * u * t * cx + t * t * x1, py = u * u * y0 + 2 * u * t * cy + t * t * y1;
+        const a = Math.atan2(2 * u * (cy - y0) + 2 * t * (y1 - cy), 2 * u * (cx - x0) + 2 * t * (x1 - cx));
+        for (const side of [-1, 1]) {
+          const na = a + side * (0.7 + r() * 0.35), nl = len * (1 - t * 0.45) * (0.75 + r() * 0.5);
+          ctx.strokeStyle = DESIGNS.css(r() < 0.5 ? '1F6B4A' : r() < 0.5 ? '2E8A60' : '17553B');
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(na) * nl, py + Math.sin(na) * nl); ctx.stroke();
+        }
+      }
+      ctx.strokeStyle = '#5A3E28';
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(cx, cy, x1, y1); ctx.stroke();
+    };
+    ctx.save();
+    ctx.translate(s.x * w, s.y * h); ctx.rotate(((s.r || 0) * Math.PI) / 180);
+    ctx.lineWidth = Math.max(1, L * 0.012); ctx.lineCap = 'round';
+    for (const [t, side] of [[0.18, 1], [0.34, -1], [0.52, 1], [0.68, -1]]) {
+      const sx = L * t, sy = -L * 0.14 * t * (1 - t) * 2;
+      needles(sx, sy, sx + L * 0.14, sy + side * L * 0.1, sx + L * (0.3 - t * 0.12), sy + side * L * (0.24 - t * 0.12), L * 0.075);
+    }
+    needles(0, 0, L * 0.5, -L * 0.14, L, L * 0.02, L * 0.09);
+    ctx.restore();
+  }
+
+  // Гирлянда: провод с провисами и лампочки-капли со свечением
+  function lights(ctx, w, h, s) {
+    const colors = ['FF5A5F', 'FFD34D', '54C7FF', '63E68B', 'FF86D0'];
+    const x0 = (s.x0 == null ? -0.02 : s.x0) * w, x1 = (s.x1 == null ? 1.02 : s.x1) * w;
+    const n = s.swags || 4, step = (x1 - x0) / n, y = s.y * h, sag = s.sag * h, size = (s.size || 0.012) * w;
+    ctx.strokeStyle = 'rgba(8,22,16,.95)'; ctx.lineWidth = Math.max(1, size * 0.22);
+    ctx.beginPath(); ctx.moveTo(x0, y);
+    for (let i = 0; i < n; i++) ctx.quadraticCurveTo(x0 + step * (i + 0.5), y + sag * 2, x0 + step * (i + 1), y);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(233,199,123,.45)'; ctx.lineWidth = Math.max(0.5, size * 0.07); ctx.stroke();
+    let k = s.shift || 0;
+    for (let i = 0; i < n; i++) for (const t of [0.14, 0.38, 0.62, 0.86]) {
+      const px = x0 + step * (i + t), py = y + sag * 4 * t * (1 - t), c = colors[k % colors.length];
+      const tilt = Math.atan((sag * 4 * (1 - 2 * t)) / step) * 0.8 + (k % 2 ? 0.14 : -0.14);
+      k++;
+      ctx.save(); ctx.translate(px, py); ctx.rotate(tilt);
+      glow(ctx, 0, size * 1.25, size * 2.6, c, 0.45);
+      ctx.fillStyle = '#20382C'; ctx.fillRect(-size * 0.28, -size * 0.05, size * 0.56, size * 0.55);
+      const g = ctx.createRadialGradient(-size * 0.18, size * 0.95, size * 0.05, 0, size * 1.25, size);
+      g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.35, DESIGNS.css(c)); g.addColorStop(1, DESIGNS.css(c, 0.85));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(-size * 0.3, size * 0.45);
+      ctx.bezierCurveTo(-size * 0.85, size * 1.1, -size * 0.45, size * 2.05, 0, size * 2.15);
+      ctx.bezierCurveTo(size * 0.45, size * 2.05, size * 0.85, size * 1.1, size * 0.3, size * 0.45);
+      ctx.fill(); ctx.restore();
+    }
+  }
+
+  const WINTER = { flurry, fir, hill, moon, bauble, sprig, lights };
+
   async function paintDeco(ctx, w, h, D, shapes, kind, hero) {
     for (let s of (shapes || []).slice(0, 60)) {
+      if (s.t === 'winter') { ctx.save(); WINTER[s.k]?.(ctx, w, h, s); ctx.restore(); continue; }
       if (kind === 'content' && !['blob', 'panel', 'fill', 'area'].includes(s.t)) s = avoidTitle(s, w, h);
       if (s.t === 'area') { paintArea(ctx, w, h, D, s, hero); continue; }
       if (s.t === 'panel' || s.t === 'fill' || s.t === 'blob') { paintSurface(ctx, w, h, D, s); continue; }

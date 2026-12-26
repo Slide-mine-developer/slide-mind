@@ -1,0 +1,43 @@
+/* Новогоднее оформление интерфейса. Чтобы отключить, уберите <link> в index.html */
+
+/* Шапка: зимняя ночь */
+.side { position: sticky; top: 0; z-index: 20; background: linear-gradient(90deg, #111d49, #1d3470) !important; border-bottom: 2px solid #d9b45a !important;
+  --text: #fff; --muted: #c3cdee; --card2: rgba(255,255,255,.12); --brand: #ffd66b; --brand-soft: rgba(255,214,107,.16); }
+.side .side-select option { color: #1d2233; }
+.side .side-foot .new-btn { background: linear-gradient(180deg, #ee4458, #c81f38); color: #fff !important; box-shadow: 0 4px 14px rgba(230, 50, 75, .45); }
+.side .brand { position: relative; }
+.side .brand::after { content: ""; position: absolute; left: -9px; top: -11px; width: 30px; height: 26px; background: url(assets/ny/hat.svg) center / contain no-repeat; transform: rotate(-22deg); }
+
+/* Гирлянда под шапкой */
+.side::before, .side::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 44px; background: url(assets/ny/garland.svg) repeat-x; pointer-events: none; }
+.side::after { background-image: url(assets/ny/glow.svg); animation: ny-glow 1.6s ease-in-out infinite alternate; }
+@keyframes ny-glow { from { opacity: 1; } to { opacity: .15; } }
+
+/* Главный экран */
+html:has(#view-hub:not(.hidden)) body { background: linear-gradient(180deg, #e6eefc, #f7f9fd 60%) fixed; }
+html[data-theme="dark"]:has(#view-hub:not(.hidden)) body { background: linear-gradient(180deg, #0c1330, #12151d 60%) fixed; }
+.hub-main { padding-top: 56px !important; }
+.hub-head { background: url(assets/ny/scene.svg) right bottom / cover no-repeat !important; border: 0 !important; min-height: 210px; box-shadow: 0 14px 34px rgba(20, 38, 90, .25) !important; }
+.hub-head::before, .hub-head::after { display: none !important; }
+.hub-head h1 { color: #fff !important; }
+.hub-head p { color: #d6e0ff !important; max-width: 460px; }
+
+.start:nth-child(1) { --ny: #d8334a; }
+.start:nth-child(2) { --ny: #16875f; }
+.start:nth-child(3) { --ny: #c98a0c; }
+.start { border-top: 4px solid var(--ny) !important; }
+.start .i { color: var(--ny) !important; background-color: color-mix(in srgb, var(--ny) 14%, transparent) !important; }
+
+/* Снег в два слоя, только на главном экране */
+.view#view-hub::before, .view#view-hub::after { content: ""; position: fixed; left: 0; right: 0; top: -520px; bottom: 0; z-index: 30; pointer-events: none; background: url(assets/ny/snow-light.svg); animation: ny-snow 22s linear infinite; }
+.view#view-hub::after { left: -260px; opacity: .6; animation-duration: 36s; }
+:root[data-theme="dark"] .view#view-hub::before, :root[data-theme="dark"] .view#view-hub::after { background-image: url(assets/ny/snow-dark.svg); }
+@keyframes ny-snow { to { transform: translateY(520px); } }
+:root[data-theme="dark"] .view#view-hub::before { opacity: .7; }
+:root[data-theme="dark"] .view#view-hub::after { opacity: .4; }
+.view#view-hub.hidden::before, .view#view-hub.hidden::after { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .side::after { animation: none; }
+  .view#view-hub::before, .view#view-hub::after { display: none; }
+}

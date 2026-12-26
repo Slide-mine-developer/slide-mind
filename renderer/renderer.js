@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 
 const ACCENTS = {
-  violet: '#3a4fe0', blue: '#5b63d6', teal: '#0f9d94', green: '#2f9e5b', orange: '#e0742a', pink: '#d6336c',
+  violet: '#804012', blue: '#5b63d6', teal: '#0f9d94', green: '#2f9e5b', orange: '#e0742a', pink: '#d6336c',
 };
 const LANGS = { ru: 'Русский', ro: 'Română', en: 'English' };
 const KIND_ICON = { notes: 'notes', slides: 'slides', cards: 'cards' };
@@ -110,7 +110,8 @@ function applySettings() {
   const dark = S.appTheme === 'dark' || (S.appTheme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   root.dataset.theme = dark ? 'dark' : 'light';
   const acc = ACCENTS[S.accent] || ACCENTS.violet;
-  root.style.setProperty('--brand', dark ? `color-mix(in srgb, ${acc} 55%, #ffffff)` : acc);
+  // основной цвет в тёмной теме берётся из палитры, остальные акценты осветляются
+  root.style.setProperty('--brand', !dark ? acc : acc === ACCENTS.violet ? '#db9f75' : `color-mix(in srgb, ${acc} 55%, #ffffff)`);
   document.title = t('app.name');
   applyI18n();
 }
@@ -1683,9 +1684,9 @@ async function openCatalog() {
   const grid = h('div', { class: 'design-gallery cat-grid' });
   const chips = h('div', { class: 'chips' });
   const inEditor = () => doc && !$('view-editor').classList.contains('hidden');
-  const pass = (d) => filter === 'all' || (filter === 'mine' ? d.custom : filter === 'deco' ? !!d.deco : (d.cat || (d.dark ? 'dark' : 'light')) === filter);
+  const pass = (d) => filter === 'all' || (filter === 'ny' ? !!d.ny : filter === 'mine' ? d.custom : filter === 'deco' ? !!d.deco : (d.cat || (d.dark ? 'dark' : 'light')) === filter);
   const draw = () => {
-    chips.replaceChildren(...['all', 'deco', 'light', 'dark', 'mine'].map((k) =>
+    chips.replaceChildren(...['all', 'ny', 'deco', 'light', 'dark', 'mine'].map((k) =>
       h('button', { class: 'chip' + (k === filter ? ' on' : ''), type: 'button', onclick: () => { filter = k; draw(); } }, t('cat.f.' + k))));
     const items = DESIGNS.LIST.filter(pass);
     grid.replaceChildren(...items.map((d) => {

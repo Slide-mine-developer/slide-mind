@@ -4,7 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { exportDoc } = require('./generators');
 const { translateQuery, generateWithAI, generateCards, rewriteSection, generateQuiz, generateNotes, generateDefense, MODELS, GROQ_MODELS } = require('./ai');
-const { parsePptx, planRestore } = require('./features.js');
+const { parsePptx, planRestore, writeAtomic } = require('./features.js');
 const DESIGNS = require('./renderer/designs.js');
 const I18N = require('./renderer/i18n.js');
 
@@ -101,7 +101,7 @@ const T = (key, vars) => I18N.t(loadSettings().lang, key, vars);
 
 ipcMain.handle('settings:get', () => ({ ...loadSettings(), models: MODELS, groqModels: GROQ_MODELS }));
 ipcMain.handle('settings:set', (_e, s) => {
-  fs.writeFileSync(settingsFile(), JSON.stringify(sanitize(s, loadSettings())));
+  writeAtomic(settingsFile(), JSON.stringify(sanitize(s, loadSettings())));
   return true;
 });
 
@@ -264,7 +264,7 @@ function loadTemplates() {
     return (Array.isArray(raw) ? raw : []).slice(0, 60).map((x) => cleanPack(x, budget)).filter(Boolean);
   } catch { return []; }
 }
-const saveTemplates = (l) => fs.writeFileSync(tplFile(), JSON.stringify(l));
+const saveTemplates = (l) => writeAtomic(tplFile(), JSON.stringify(l));
 ipcMain.handle('tpl:list', () => loadTemplates());
 ipcMain.handle('tpl:import', async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
@@ -324,7 +324,7 @@ ipcMain.handle('proj:importFile', async (e) => {
   doc.cards = Array.isArray(doc.cards) ? doc.cards : [];
   doc.sections = Array.isArray(doc.sections) ? doc.sections : [];
   doc.updated = Date.now();
-  fs.writeFileSync(projectPath(doc.id), JSON.stringify(doc));
+  writeAtomic(projectPath(doc.id), JSON.stringify(doc));
   return doc.id;
 });
 
@@ -363,7 +363,7 @@ ipcMain.handle('proj:load', (_e, id) => JSON.parse(fs.readFileSync(projectPath(i
 ipcMain.handle('proj:save', (_e, doc) => {
   if (!validId(doc.id)) doc.id = crypto.randomUUID();
   doc.updated = Date.now();
-  fs.writeFileSync(projectPath(doc.id), JSON.stringify(doc));
+  writeAtomic(projectPath(doc.id), JSON.stringify(doc));
   return { id: doc.id, updated: doc.updated };
 });
 
@@ -409,12 +409,12 @@ ipcMain.handle('backup:import', async (e) => {
   const data = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
   if (!data || data.app !== 'Slide-Mind' || !data.backup || !Array.isArray(data.projects)) throw new Error('bad file');
   const plan = planRestore(data.projects, allProjects(), () => crypto.randomUUID());
-  for (const d of plan.write) fs.writeFileSync(projectPath(d.id), JSON.stringify(d));
+  for (const d of plan.write) writeAtomic(projectPath(d.id), JSON.stringify(d));
   // Свои темы и шаблоны добавляем к имеющимся, не заменяя
   const st = loadSettings();
   const have = new Set(st.customDesigns.map((x) => x.id));
   const themes = cleanCustom([...st.customDesigns, ...(Array.isArray(data.customDesigns) ? data.customDesigns : []).filter((x) => x && !have.has(x.id))]);
-  fs.writeFileSync(settingsFile(), JSON.stringify({ ...st, customDesigns: themes }));
+  writeAtomic(settingsFile(), JSON.stringify({ ...st, customDesigns: themes }));
   const tpls = loadTemplates();
   const ids = new Set(tpls.map((x) => x.id));
   const budget = { left: 8e6 };
@@ -740,7 +740,7 @@ function createWindow() {
     icon: path.join(__dirname, 'renderer', 'assets', process.platform === 'win32' ? 'icon.ico' : 'logo.png'),
     autoHideMenuBar: true,
     show: false,
-    backgroundColor: '#f2f2f7',
+    backgroundColor: '#f3ebde',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -793,7 +793,8 @@ ipcMain.handle('update:check', async () => {
     const asset = (rel.assets || []).find((a) => /^Slide-Mind(-Setup)?\.exe$/i.test(a.name));
     if (!asset || !isNewer(rel.tag_name, app.getVersion())) return null;
     if (!asset.browser_download_url.startsWith(`https://github.com/${REPO}/releases/download/`)) return null;
-    updateInfo = { version: String(rel.tag_name).replace(/^v/i, ''), url: asset.browser_download_url };
+    if (!/^sha256:[0-9a-f]{64}$/i.test(String(asset.digest))) return null;
+    updateInfo = { version: String(rel.tag_name).replace(/^v/i, ''), url: asset.browser_download_url, sha256: asset.digest.slice(7).toLowerCase() };
     return { version: updateInfo.version };
   } catch { return null; }
 });
@@ -803,7 +804,9 @@ ipcMain.handle('update:install', async () => {
     const r = await net.fetch(updateInfo.url);
     if (!r.ok) return { ok: false };
     const file = path.join(app.getPath('temp'), 'Slide-Mind-update.exe');
-    fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (crypto.createHash('sha256').update(buf).digest('hex') !== updateInfo.sha256) return { ok: false };
+    fs.writeFileSync(file, buf);
     require('child_process').spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
     setTimeout(() => app.quit(), 500);
     return { ok: true };

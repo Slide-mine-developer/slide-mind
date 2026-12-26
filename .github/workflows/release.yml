@@ -36,6 +36,9 @@ jobs:
       - name: Установить зависимости
         run: npm install --no-audit --no-fund
 
+      - name: Тесты
+        run: npm test
+
       - name: Собрать установщик
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'

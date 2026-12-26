@@ -37,6 +37,7 @@
       <nav id="projFilters" class="nav"></nav>
       <div class="side-foot">
         <select id="langQuick" class="side-select" title="Language"></select>
+        <button id="snowBtn" class="nav-btn" type="button" aria-pressed="false" data-i18n-title="ny.snow"><span class="i snow-i" aria-hidden="true">❄</span><span data-i18n="ny.snow"></span></button>
         <button id="themeBtn" class="nav-btn" data-i18n-title="hub.themeToggle"><svg class="i"><use href="#i-theme"/></svg><span data-i18n="hub.theme"></span></button>
         <button id="importBtn" class="nav-btn"><svg class="i"><use href="#i-download"/></svg><span data-i18n="hub.import"></span></button>
         <button id="pptxBtn" class="nav-btn" data-i18n-title="hub.pptx"><svg class="i"><use href="#i-slides"/></svg><span data-i18n="hub.pptx"></span></button>
@@ -56,6 +57,16 @@
         <button class="start" data-new="notes"><svg class="i"><use href="#i-notes"/></svg><span class="st-name" data-i18n="tile.notes"></span><span class="st-sub" data-i18n="tile.notes.sub"></span></button>
         <button class="start" data-new="slides"><svg class="i"><use href="#i-slides"/></svg><span class="st-name" data-i18n="tile.slides"></span><span class="st-sub" data-i18n="tile.slides.sub"></span></button>
         <button class="start" data-new="cards"><svg class="i"><use href="#i-cards"/></svg><span class="st-name" data-i18n="tile.cards"></span><span class="st-sub" data-i18n="tile.cards.sub"></span></button>
+      </div>
+
+      <div id="nyBlock" class="hidden">
+        <h2 class="sect-title" data-i18n="ny.title"></h2>
+        <div class="chips">
+          <button type="button" class="chip" data-ny="results" data-i18n="ny.results"></button>
+          <button type="button" class="chip" data-ny="plans" data-i18n="ny.plans"></button>
+          <button type="button" class="chip" data-ny="traditions" data-i18n="ny.traditions"></button>
+          <button type="button" class="chip" id="nyCardBtn" data-i18n="ny.card"></button>
+        </div>
       </div>
 
       <div class="sect-row">
@@ -406,5 +417,6 @@
   <script src="templates.js"></script>
   <script src="renderer.js"></script>
   <script src="extras.js"></script>
+  <script src="newyear.js"></script>
 </body>
 </html>
