@@ -12,7 +12,7 @@ function actionDialog(title, body, ...buttons) {
 }
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); toast(t('x2.copied')); }
-  catch (e) { toast(cleanErr(e), true); }
+  catch (e) { fail(e); }
 }
 
 // ---------- Превратить в… (всегда копия, оригинал не меняется) ----------
@@ -161,7 +161,7 @@ async function exportAnki() {
   try {
     const p = await window.api.saveText({ name: (doc.title || 'Slide-Mind') + ' Anki', text: ['#separator:tab', '#html:true', ...rows].join('\n') + '\n' });
     if (p) toast(t('toast.exported') + p);
-  } catch (e) { toast(t('toast.saveFail') + cleanErr(e), true); }
+  } catch (e) { fail(e, t('toast.saveFail')); }
 }
 
 // ---------- Озвучка заметок голосом Windows ----------
@@ -232,7 +232,7 @@ $('pptxBtn').addEventListener('click', async () => {
     await saveNow();
     openEditor('material');
     toast(t(r.cut ? 'imp.cut' : 'imp.done', { n: r.sections.length + 1 }));
-  } catch (e) { toast(t('imp.fail'), true); }
+  } catch (e) { fail(t('imp.fail')); }
 });
 
 // ---------- Слайды картинками ----------
@@ -264,7 +264,7 @@ async function exportPng() {
       await window.api.pngShot({ rect: { x: b.x, y: b.y, width: b.width, height: b.height }, index: i + 1 });
     }
     toast(t('toast.exported') + dir);
-  } catch (e) { toast(t('toast.saveFail') + cleanErr(e), true); }
+  } catch (e) { fail(e, t('toast.saveFail')); }
   finally { stage?.remove(); document.documentElement.style.overflow = ''; }
 }
 
@@ -273,7 +273,7 @@ $('sBackup').addEventListener('click', async () => {
   try {
     const r = await window.api.backupExport();
     if (r) toast(t('bk.saved', { n: r.n }));
-  } catch (e) { toast(t('toast.saveFail') + cleanErr(e), true); }
+  } catch (e) { fail(e, t('toast.saveFail')); }
 });
 $('sRestore').addEventListener('click', async () => {
   try {
@@ -284,7 +284,7 @@ $('sRestore').addEventListener('click', async () => {
     $('settingsDialog').close();
     toast(t('bk.restored', { n: r.added + r.copies, s: r.skipped }));
     refreshCurrentView();
-  } catch { toast(t('bk.bad'), true); }
+  } catch { fail(t('bk.bad')); }
 });
 
 // ---------- Подсказки при первом запуске ----------

@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const { exportDoc } = require('./generators');
 const { translateQuery, generateWithAI, generateCards, rewriteSection, generateQuiz, generateNotes, generateDefense, MODELS, GROQ_MODELS } = require('./ai');
 const { parsePptx, planRestore, writeAtomic } = require('./features.js');
+const { openGlass, patchGlass, closeGlass, glassOpen } = require('./glass.js');
 const DESIGNS = require('./renderer/designs.js');
 const I18N = require('./renderer/i18n.js');
 
@@ -212,7 +213,7 @@ function addLog(line) {
 }
 process.on('uncaughtException', (e) => addLog('main: ' + (e && e.stack || e)));
 ipcMain.handle('log:add', (_e, line) => { addLog('ui: ' + line); return true; });
-ipcMain.handle('app:diag', async () => {
+async function copyDiag(extra) {
   const st = loadSettings();
   let tail = '';
   try { tail = fs.readFileSync(logFile(), 'utf8').split('\n').slice(-40).join('\n'); } catch { /* пусто */ }
@@ -221,11 +222,30 @@ ipcMain.handle('app:diag', async () => {
     `Windows/OS: ${process.platform} ${process.getSystemVersion ? process.getSystemVersion() : ''} (${process.arch})`,
     `Electron ${process.versions.electron}, Chrome ${process.versions.chrome}`,
     `Language: ${st.lang}, AI: ${st.provider}`,
+    ...(extra ? [`Error: ${extra}`] : []),
     '--- log ---', tail,
   ].join('\n');
   await clipboard.writeText(text);
   return { version: app.getVersion(), os: `${process.platform} ${process.getSystemVersion ? process.getSystemVersion() : ''} (${process.arch})` };
-});
+}
+ipcMain.handle('app:diag', () => copyDiag());
+
+// Ошибка в «стеклянном» окне. false: окно занято обновлением, интерфейс покажет обычную подсказку
+let glassBusy = false;
+function showError(text, parent, buttons, handler) {
+  if (glassBusy) return false;
+  const base = [{ id: 'ok', label: T('gl.ok'), primary: !buttons }, { id: 'copy', label: T('gl.copy') }];
+  openGlass({ mode: 'error', lang: loadSettings().lang, title: T('gl.errTitle'), sub: T('gl.errSub'), detail: text, buttons: [...(buttons || []), ...base] }, async (id) => {
+    if (id === 'ok') return closeGlass();
+    if (id === 'copy') {
+      try { await copyDiag(text); } catch { return; }
+      return patchGlass({ buttons: [...(buttons || []), base[0], { id: 'copy', label: T('gl.copied') }] });
+    }
+    if (handler) handler(id);
+  }, parent);
+  return true;
+}
+ipcMain.handle('ui:error', (e, text) => showError(String(text || '').slice(0, 1500), BrowserWindow.fromWebContents(e.sender)));
 
 // ---------- Свой файл как источник текста (.txt, .md, .docx) ----------
 ipcMain.handle('file:readText', async (e) => {
@@ -765,8 +785,9 @@ ipcMain.handle('doc:export', async (e, { doc, format, opts }) => {
 });
 
 // ---------- Окно ----------
+let mainWin = null;
 function createWindow() {
-  const win = new BrowserWindow({
+  const win = mainWin = new BrowserWindow({
     width: 1280,
     height: 840,
     minWidth: 960,
@@ -783,6 +804,13 @@ function createWindow() {
     },
   });
   win.once('ready-to-show', () => win.show());
+  win.on('closed', () => { if (mainWin === win) mainWin = null; });
+  // Интерфейс упал: предлагаем открыть его заново (последнее сохранение проекта на диске)
+  win.webContents.on('render-process-gone', (_e, d) => {
+    if (d.reason === 'clean-exit' || win.isDestroyed()) return;
+    addLog('renderer gone: ' + d.reason);
+    showError(T('gl.crash'), win, [{ id: 'reload', label: T('gl.reload'), primary: true }], () => { closeGlass(); if (!win.isDestroyed()) win.reload(); });
+  });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
@@ -819,6 +847,9 @@ function isNewer(a, b) {
   for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
   return false;
 }
+// Первые пункты из описания релиза: показываем их, пока качается обновление
+const releaseNotes = (body) => String(body || '').split('\n').filter((l) => /^\s*[-*] /.test(l))
+  .map((l) => l.replace(/^\s*[-*] /, '').replace(/[*`]/g, '').trim()).filter(Boolean).slice(0, 3);
 let updateInfo = null;
 ipcMain.handle('update:check', async () => {
   try {
@@ -829,24 +860,65 @@ ipcMain.handle('update:check', async () => {
     if (!asset || !isNewer(rel.tag_name, app.getVersion())) return null;
     if (!asset.browser_download_url.startsWith(`https://github.com/${REPO}/releases/download/`)) return null;
     if (!/^sha256:[0-9a-f]{64}$/i.test(String(asset.digest))) return null;
-    updateInfo = { version: String(rel.tag_name).replace(/^v/i, ''), url: asset.browser_download_url, sha256: asset.digest.slice(7).toLowerCase() };
+    updateInfo = { version: String(rel.tag_name).replace(/^v/i, ''), url: asset.browser_download_url, sha256: asset.digest.slice(7).toLowerCase(), size: asset.size || 0, notes: releaseNotes(rel.body) };
     return { version: updateInfo.version };
   } catch { return null; }
 });
-ipcMain.handle('update:install', async () => {
-  if (!updateInfo) return { ok: false };
-  try {
-    const r = await net.fetch(updateInfo.url);
-    if (!r.ok) return { ok: false };
-    const file = path.join(app.getPath('temp'), 'Slide-Mind-update.exe');
-    const buf = Buffer.from(await r.arrayBuffer());
-    if (crypto.createHash('sha256').update(buf).digest('hex') !== updateInfo.sha256) return { ok: false };
-    fs.writeFileSync(file, buf);
-    require('child_process').spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
-    setTimeout(() => app.quit(), 500);
-    return { ok: true };
-  } catch { return { ok: false }; }
+ipcMain.handle('update:install', (e) => {
+  if (!updateInfo || glassBusy) return false;
+  runUpdate(updateInfo, BrowserWindow.fromWebContents(e.sender));
+  return true;
 });
+
+async function runUpdate(info, parent) {
+  glassBusy = true;
+  const ctl = new AbortController();
+  let cancelled = false, stall = null;
+  const lang = loadSettings().lang;
+  const mb = (n) => Math.round(n / 1048576);
+  openGlass({
+    mode: 'progress', lang, title: `Slide-Mind ${info.version}`, sub: T('gl.updSub'), status: T('upd.loading'), progress: 0, buttons: [],
+    points: lang === 'ru' && info.notes.length ? info.notes : [T('gl.p1'), T('gl.p2'), T('gl.p3')],
+  }, () => { cancelled = true; ctl.abort(); }, parent);
+  // нет данных 30 секунд: считаем, что связь пропала
+  const alive = () => { clearTimeout(stall); stall = setTimeout(() => ctl.abort(), 30000); };
+  try {
+    alive();
+    const r = await net.fetch(info.url, { signal: ctl.signal });
+    if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
+    const total = info.size || Number(r.headers.get('content-length')) || 0;
+    const hash = crypto.createHash('sha256'), parts = [], reader = r.body.getReader();
+    let got = 0, last = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      alive();
+      parts.push(value); hash.update(value); got += value.length;
+      if (Date.now() - last > 120) {
+        last = Date.now();
+        patchGlass({ progress: total ? got / total : 0, status: total ? T('gl.loaded', { n: mb(got), m: mb(total) }) : T('upd.loading') });
+      }
+    }
+    clearTimeout(stall);
+    if (hash.digest('hex') !== info.sha256) throw new Error('sha256');
+    patchGlass({ progress: 1, status: T('gl.starting') });
+    const file = path.join(app.getPath('temp'), 'Slide-Mind-update.exe');
+    await fs.promises.writeFile(file, Buffer.concat(parts));
+    if (cancelled) return;
+    const child = require('child_process').spawn(file, [], { detached: true, stdio: 'ignore' });
+    await new Promise((ok, no) => { child.once('spawn', ok); child.once('error', no); });
+    child.unref();
+    setTimeout(() => app.quit(), 500);
+  } catch (e) {
+    glassBusy = false;
+    if (cancelled || !glassOpen()) return;
+    addLog('update: ' + (e && e.message || e));
+    showError(T('gl.updFail'), parent, [{ id: 'retry', label: T('gl.retry'), primary: true }], () => runUpdate(info, parent));
+  } finally {
+    clearTimeout(stall);
+    if (cancelled) glassBusy = false;
+  }
+}
 
 app.setAppUserModelId('com.slidemind.app');
 ipcMain.handle('app:version', () => app.getVersion());
@@ -861,7 +933,7 @@ app.whenReady().then(() => {
   // Горячая клавиша: Ctrl+Alt+S показывает окно Slide-Mind из любого места
   try {
     globalShortcut.register('CommandOrControl+Alt+S', () => {
-      const w = BrowserWindow.getAllWindows()[0];
+      const w = mainWin;
       if (!w) return createWindow();
       if (w.isMinimized()) w.restore();
       w.show(); w.focus();

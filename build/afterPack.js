@@ -5,6 +5,8 @@ const fs = require('fs');
 
 exports.default = async function afterPack(ctx) {
   if (ctx.electronPlatformName !== 'win32') return;
+  require('./setup-ui/compile.js')();
+  console.log('  • окно установщика собрано');
   const exe = path.join(ctx.appOutDir, ctx.packager.appInfo.productFilename + '.exe');
   const icon = path.join(ctx.packager.projectDir, 'build', 'icon.ico');
   if (!fs.existsSync(exe) || !fs.existsSync(icon)) return;

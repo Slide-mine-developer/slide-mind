@@ -69,6 +69,18 @@ function toast(msg, isErr = false) {
   toastTimer = setTimeout(() => el.classList.add('hidden'), isErr ? 6000 : 3500);
 }
 
+// Настоящий сбой (не подсказка вроде «введите тему»): отдельное окно с текстом ошибки.
+// Если то же самое повторяется, например при автосохранении, окно второй раз не открываем
+let lastFail = '', lastFailAt = 0;
+async function fail(e, prefix = '') {
+  const msg = prefix + cleanErr(e);
+  const again = msg === lastFail && Date.now() - lastFailAt < 60000;
+  lastFail = msg; lastFailAt = Date.now();
+  let shown = false;
+  if (!again) { try { window.api.logAdd('fail: ' + msg); shown = await window.api.showError(msg); } catch { /* покажем подсказку */ } }
+  if (!shown) toast(msg, true);
+}
+
 function show(view) {
   if (typeof hideTip === 'function') hideTip();
   for (const v of ['hub', 'editor', 'study']) $('view-' + v).classList.toggle('hidden', v !== view);
@@ -892,7 +904,7 @@ async function saveNow() {
     $('saveState').textContent = t('ed.saved');
   } catch (e) {
     $('saveState').textContent = t('ed.notSaved');
-    toast(t('toast.saveFail') + cleanErr(e), true);
+    fail(e, t('toast.saveFail'));
   }
 }
 
@@ -965,7 +977,7 @@ function projectCard(p) {
           await window.api.saveProject(full);
           toast(t('hub.duplicated'));
           renderHub();
-        } catch (err) { toast(cleanErr(err), true); }
+        } catch (err) { fail(err); }
       },
     }, '⧉'),
     h('button', {
@@ -1000,7 +1012,7 @@ async function renderHub() {
     renderProjects();
     showTips('hub');
   } catch (e) {
-    toast(cleanErr(e), true);
+    fail(e);
   }
 }
 
@@ -1013,7 +1025,7 @@ async function openProject(id) {
     doc.background = doc.background || null;
     openEditor(doc.kind === 'cards' ? 'cards' : 'material');
   } catch (e) {
-    toast(t('toast.openFail') + cleanErr(e), true);
+    fail(e, t('toast.openFail'));
   }
 }
 
@@ -1200,7 +1212,7 @@ $('nAI').addEventListener('click', async () => {
     openEditor(kind === 'cards' ? 'cards' : 'material');
     autoFillImages({ silent: true });
   } catch (e) {
-    setNewStatus(cleanErr(e), true);
+    setNewStatus(cleanErr(e), true); fail(e);
   } finally {
     $('nAI').disabled = false;
   }
@@ -1256,7 +1268,7 @@ async function autoFillImages(opts = {}) {
     }
     return n;
   } catch (e) {
-    toast(cleanErr(e), true);
+    fail(e);
     return 0;
   } finally {
     autoBusy = false;
@@ -1351,7 +1363,7 @@ function sectionCard(s, i) {
             const dims = await measureImage(r.src);
             s.image = { src: r.src, w: dims.w, h: dims.h, credit: '' };
             changed(); renderImgRow(); selectSection(i); renderPreview();
-          } catch (e) { toast(cleanErr(e), true); }
+          } catch (e) { fail(e); }
         },
       }, ico('image'), t('ed.imgFile')),
       h('button', { class: 'btn small', onclick: () => openImageSearch(s) }, ico('search'), t('ed.imgWeb')),
@@ -1439,7 +1451,7 @@ function notesBox(s, i) {
         const r = await window.api.speakerNotes({ title: doc.title, heading: s.heading, bullets: s.bullets, level: LEVELS_AI[S.level] || LEVELS_AI[0] });
         s.notes = r.notes; ta.value = r.notes; ta.rows = 4; changed();
         toast(t('ai.rewritten'));
-      } catch (err) { toast(cleanErr(err), true); }
+      } catch (err) { fail(err); }
       ai.disabled = false;
     },
   }, ico('spark'), t('notes.ai'));
@@ -1462,7 +1474,7 @@ function rewriteRow(s, i) {
         s.bullets = r.bullets;
         changed(); selected = i; renderMaterial();
         toast(t('ai.rewritten'));
-      } catch (err) { toast(cleanErr(err), true); btns.forEach((b) => { b.disabled = false; }); }
+      } catch (err) { fail(err); btns.forEach((b) => { b.disabled = false; }); }
     },
   }, ico('spark'), t(key)));
   return h('div', { class: 'img-row' }, ...btns);
@@ -1661,7 +1673,7 @@ $('heroFile').addEventListener('click', async () => {
     const dims = await measureImage(r.src);
     doc.heroPhoto = { src: r.src, w: dims.w, h: dims.h };
     changed(); syncDesignPanel(); renderPreview();
-  } catch (e) { toast(cleanErr(e), true); }
+  } catch (e) { fail(e); }
 });
 $('bgFile').addEventListener('click', async () => {
   try {
@@ -1670,7 +1682,7 @@ $('bgFile').addEventListener('click', async () => {
     const dims = await measureImage(r.src);
     doc.background = { src: r.src, w: dims.w, h: dims.h };
     changed(); syncDesignPanel(); renderPreview();
-  } catch (e) { toast(cleanErr(e), true); }
+  } catch (e) { fail(e); }
 });
 
 
@@ -1698,7 +1710,7 @@ async function openCatalog() {
         else openNewDialog('slides', 'none', d.id);
       };
       const tools = isPack(d) ? h('span', { class: 'cat-tools' },
-        h('button', { class: 'btn ghost', type: 'button', onclick: async (e) => { e.stopPropagation(); try { if (await window.api.tplExport(d.id)) toast(t('cat.exported')); } catch (x) { toast(cleanErr(x), true); } } }, t('cat.export')),
+        h('button', { class: 'btn ghost', type: 'button', onclick: async (e) => { e.stopPropagation(); try { if (await window.api.tplExport(d.id)) toast(t('cat.exported')); } catch (x) { fail(x); } } }, t('cat.export')),
         h('button', { class: 'btn ghost', type: 'button', onclick: async (e) => {
           e.stopPropagation();
           S.templates = await window.api.tplDelete(d.id); registerAll();
@@ -1721,7 +1733,7 @@ async function openCatalog() {
           if (r.added) toast(t('cat.added', { n: r.added }));
           else if (r.skipped) toast(t('cat.bad'), true);
           draw();
-        } catch (x) { toast(cleanErr(x), true); }
+        } catch (x) { fail(x); }
       } }, t('cat.import')),
       h('button', { class: 'btn ghost', type: 'button', onclick: () => dlg.close() }, t('common.close'))),
     chips, grid);
@@ -1860,7 +1872,7 @@ $('cAI').addEventListener('click', async () => {
     renderCards();
     toast(t('c.addedAi', { n: r.cards.length }));
   } catch (e) {
-    toast(cleanErr(e), true);
+    fail(e);
   } finally {
     $('cAI').disabled = false;
   }
@@ -1980,7 +1992,7 @@ async function doExport(format) {
       await saveNow();
       const p = await window.api.exportProject(doc);
       if (p) toast(t('proj.exported') + p);
-    } catch (e) { toast(t('toast.saveFail') + cleanErr(e), true); }
+    } catch (e) { fail(e, t('toast.saveFail')); }
     return;
   }
   if (format.startsWith('cards-')) {
@@ -2022,7 +2034,7 @@ async function doExport(format) {
     const p = await window.api.exportDoc({ ...doc, kicker: kindLabel() }, format, { design: doc.design, assets, labels: exportLabels() });
     if (p) toast(t('toast.exported') + p);
   } catch (e) {
-    toast(t('toast.saveFail') + cleanErr(e), true);
+    fail(e, t('toast.saveFail'));
   }
 }
 
@@ -2099,7 +2111,7 @@ $('sReport').addEventListener('click', async () => {
     toast(t('s.reportDone'));
     const body = `${t('s.reportBody')}\n\n\n---\nSlide-Mind ${d.version || ''}\nOS: ${d.os || ''}\n`;
     window.api.openUrl('https://github.com/Slide-mine-developer/slide-mind/issues/new?body=' + encodeURIComponent(body));
-  } catch (e) { toast(cleanErr(e), true); }
+  } catch (e) { fail(e); }
 });
 
 $('sSave').addEventListener('click', async () => {
@@ -2125,7 +2137,7 @@ $('sSave').addEventListener('click', async () => {
     toast(t('s.saved'));
     refreshCurrentView(langChanged);
   } catch (e) {
-    toast(cleanErr(e), true);
+    fail(e);
   }
 });
 
@@ -2214,7 +2226,7 @@ function showWelcome() {
   };
   $('wStart').onclick = async () => {
     const key = $('wKey').value.trim();
-    try { if (key) await window.api.saveKey(key); } catch (e) { return toast(cleanErr(e), true); }
+    try { if (key) await window.api.saveKey(key); } catch (e) { return fail(e); }
     done();
     toast(key ? t('s.saved') : t('w.hotkey'));
   };
@@ -2263,7 +2275,7 @@ $('importBtn').addEventListener('click', async () => {
     if (!id) return;
     toast(t('hub.imported'));
     await openProject(id);
-  } catch { toast(t('hub.importFail'), true); }
+  } catch { fail(t('hub.importFail')); }
 });
 
 // ---------- Тест по конспекту ----------
@@ -2345,9 +2357,7 @@ async function checkForUpdate() {
   later.className = 'btn'; later.textContent = t('upd.later');
   later.onclick = () => bar.remove();
   go.onclick = async () => {
-    go.disabled = true; go.textContent = t('upd.loading');
-    const res = await window.api.installUpdate();
-    if (!res || !res.ok) { go.disabled = false; go.textContent = t('upd.btn'); toast(t('upd.fail'), true); }
+    if (await window.api.installUpdate()) bar.remove(); // дальше всё показывает окно обновления
   };
   bar.append(txt, go, later);
   document.body.appendChild(bar);
