@@ -816,7 +816,7 @@ ipcMain.handle('update:install', async () => {
 app.setAppUserModelId('com.slidemind.app');
 ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('app:openUrl', (_e, url) => {
-  if (/^https:\/\/(aistudio\.google\.com|console\.groq\.com|openrouter\.ai|pixabay\.com|www\.pexels\.com)\//.test(String(url)) || /^https:\/\/github\.com\/Slide-mine-developer\/slide-mind\/issues/.test(String(url))) return shell.openExternal(url);
+  if (/^https:\/\/(aistudio\.google\.com|console\.groq\.com|openrouter\.ai|pixabay\.com|www\.pexels\.com|slide-mine-developer\.github\.io)\//.test(String(url)) || /^https:\/\/github\.com\/Slide-mine-developer\/slide-mind\/issues/.test(String(url))) return shell.openExternal(url);
   return false;
 });
 

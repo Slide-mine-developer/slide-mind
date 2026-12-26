@@ -848,8 +848,8 @@ function showRehearseSummary(vs, times) {
   infoDialog(t('rh.title'), h('p', { class: 'hint' }, t('rh.total', { time: fmtTime(total) }) + ' \u00B7 ' + t('rh.tip')), ...rows);
 }
 $('shareBtn').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText(t('hub.shareText') + ' https://slide-mine.netlify.app/'); toast(t('hub.shareDone')); }
-  catch { window.api.openUrl?.('https://slide-mine.netlify.app/'); }
+  try { await navigator.clipboard.writeText(t('hub.shareText') + ' https://slide-mine-developer.github.io/'); toast(t('hub.shareDone')); }
+  catch { window.api.openUrl?.('https://slide-mine-developer.github.io/'); }
 });
 
 // ---------- Горячие клавиши редактора ----------
