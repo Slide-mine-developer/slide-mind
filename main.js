@@ -105,6 +105,30 @@ ipcMain.handle('settings:set', (_e, s) => {
   return true;
 });
 
+// ---------- Окна «Открыть» и «Сохранить» ----------
+// Electron 43+ всегда открывает «Загрузки», поэтому последнюю папку помним сами
+const lastDirFile = () => path.join(app.getPath('userData'), 'last-dir.txt');
+function lastDir() {
+  try {
+    const d = fs.readFileSync(lastDirFile(), 'utf8');
+    if (fs.statSync(d).isDirectory()) return d;
+  } catch { /* первый запуск или папку удалили */ }
+  return app.getPath('documents');
+}
+function rememberDir(d) {
+  try { fs.writeFileSync(lastDirFile(), d); } catch { /* не критично */ }
+}
+async function askOpen(win, opts) {
+  const r = await dialog.showOpenDialog(win, { defaultPath: lastDir(), ...opts });
+  if (!r.canceled && r.filePaths[0]) rememberDir(opts.properties.includes('openDirectory') ? r.filePaths[0] : path.dirname(r.filePaths[0]));
+  return r;
+}
+async function askSave(win, opts) {
+  const r = await dialog.showSaveDialog(win, { ...opts, defaultPath: path.join(lastDir(), opts.defaultPath) });
+  if (!r.canceled && r.filePath) rememberDir(path.dirname(r.filePath));
+  return r;
+}
+
 // ---------- Ключ ИИ ----------
 const keyFile = (prov) => path.join(app.getPath('userData'), prov === 'pixabay' ? 'api-key-pixabay.bin' : prov === 'pexels' ? 'api-key-pexels.bin' : prov === 'groq' ? 'api-key-groq.bin' : prov === 'openrouter' ? 'api-key-openrouter.bin' : prov === 'custom' ? 'api-key-custom.bin' : 'api-key.bin');
 
@@ -143,7 +167,7 @@ ipcMain.handle('key:test', async (_e, key) => {
     return { ok: false, status: -1 };
   }
 });
-ipcMain.handle('clip:read', () => clipboard.readText().trim().slice(0, 400));
+ipcMain.handle('clip:read', async () => (await clipboard.readText()).trim().slice(0, 400));
 ipcMain.handle('ai:generate', (_e, params) => generateWithAI(...aiParams(params)));
 ipcMain.handle('ai:cards', (_e, params) => generateCards(...aiParams(params)));
 ipcMain.handle('ai:rewrite', (_e, params) => rewriteSection(...aiParams(params)));
@@ -177,7 +201,7 @@ function addLog(line) {
 }
 process.on('uncaughtException', (e) => addLog('main: ' + (e && e.stack || e)));
 ipcMain.handle('log:add', (_e, line) => { addLog('ui: ' + line); return true; });
-ipcMain.handle('app:diag', () => {
+ipcMain.handle('app:diag', async () => {
   const st = loadSettings();
   let tail = '';
   try { tail = fs.readFileSync(logFile(), 'utf8').split('\n').slice(-40).join('\n'); } catch { /* пусто */ }
@@ -188,14 +212,14 @@ ipcMain.handle('app:diag', () => {
     `Language: ${st.lang}, AI: ${st.provider}`,
     '--- log ---', tail,
   ].join('\n');
-  clipboard.writeText(text);
+  await clipboard.writeText(text);
   return { version: app.getVersion(), os: `${process.platform} ${process.getSystemVersion ? process.getSystemVersion() : ''} (${process.arch})` };
 });
 
 // ---------- Свой файл как источник текста (.txt, .md, .docx) ----------
 ipcMain.handle('file:readText', async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
-  const r = await dialog.showOpenDialog(win, {
+  const r = await askOpen(win, {
     title: 'Slide-Mind',
     properties: ['openFile'],
     filters: [{ name: 'Text', extensions: ['txt', 'md', 'docx', 'pdf'] }],
@@ -268,7 +292,7 @@ const saveTemplates = (l) => writeAtomic(tplFile(), JSON.stringify(l));
 ipcMain.handle('tpl:list', () => loadTemplates());
 ipcMain.handle('tpl:import', async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
-  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Slide-Mind', extensions: ['smtemplate', 'json'] }] });
+  const r = await askOpen(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Slide-Mind', extensions: ['smtemplate', 'json'] }] });
   if (r.canceled) return { list: loadTemplates(), added: 0, skipped: 0 };
   const list = loadTemplates();
   let added = 0, skipped = 0;
@@ -291,7 +315,7 @@ ipcMain.handle('tpl:export', async (e, id) => {
   const win = BrowserWindow.fromWebContents(e.sender);
   const p = loadTemplates().find((x) => x.id === id);
   if (!p) return null;
-  const r = await dialog.showSaveDialog(win, { defaultPath: (p.name.replace(/[\\/:*?"<>|]/g, '') || 'template') + '.smtemplate', filters: [{ name: 'Slide-Mind', extensions: ['smtemplate'] }] });
+  const r = await askSave(win, { defaultPath: (p.name.replace(/[\\/:*?"<>|]/g, '') || 'template') + '.smtemplate', filters: [{ name: 'Slide-Mind', extensions: ['smtemplate'] }] });
   if (r.canceled || !r.filePath) return null;
   const { id: _i, ...rest } = p;
   fs.writeFileSync(r.filePath, JSON.stringify({ app: 'Slide-Mind', v: 1, template: rest }, null, 1));
@@ -301,7 +325,7 @@ ipcMain.handle('tpl:export', async (e, id) => {
 ipcMain.handle('proj:exportFile', async (e, doc) => {
   const win = BrowserWindow.fromWebContents(e.sender);
   const safe = String(doc.title || 'Slide-Mind').replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 60) || 'Slide-Mind';
-  const r = await dialog.showSaveDialog(win, {
+  const r = await askSave(win, {
     defaultPath: safe + '.slidemind',
     filters: [{ name: 'Slide-Mind', extensions: ['slidemind'] }],
   });
@@ -312,7 +336,7 @@ ipcMain.handle('proj:exportFile', async (e, doc) => {
 
 ipcMain.handle('proj:importFile', async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
-  const r = await dialog.showOpenDialog(win, {
+  const r = await askOpen(win, {
     properties: ['openFile'],
     filters: [{ name: 'Slide-Mind', extensions: ['slidemind', 'json'] }],
   });
@@ -378,7 +402,7 @@ ipcMain.handle('app:openProjects', () => shell.openPath(projectsDir()));
 ipcMain.handle('file:saveText', async (e, p) => {
   const win = BrowserWindow.fromWebContents(e.sender);
   const safe = String((p && p.name) || 'Slide-Mind').replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 60) || 'Slide-Mind';
-  const r = await dialog.showSaveDialog(win, { defaultPath: safe + '.txt', filters: [{ name: 'TXT', extensions: ['txt'] }] });
+  const r = await askSave(win, { defaultPath: safe + '.txt', filters: [{ name: 'TXT', extensions: ['txt'] }] });
   if (r.canceled || !r.filePath) return null;
   fs.writeFileSync(r.filePath, String((p && p.text) || ''), 'utf8');
   return r.filePath;
@@ -396,7 +420,7 @@ function allProjects() {
 ipcMain.handle('backup:export', async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
   const day = new Date().toISOString().slice(0, 10);
-  const r = await dialog.showSaveDialog(win, { defaultPath: `Slide-Mind-backup-${day}.smbackup`, filters: [{ name: 'Slide-Mind', extensions: ['smbackup'] }] });
+  const r = await askSave(win, { defaultPath: `Slide-Mind-backup-${day}.smbackup`, filters: [{ name: 'Slide-Mind', extensions: ['smbackup'] }] });
   if (r.canceled || !r.filePath) return null;
   const projects = allProjects();
   fs.writeFileSync(r.filePath, JSON.stringify({ app: 'Slide-Mind', backup: 1, projects, customDesigns: loadSettings().customDesigns, templates: loadTemplates() }));
@@ -404,7 +428,7 @@ ipcMain.handle('backup:export', async (e) => {
 });
 ipcMain.handle('backup:import', async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
-  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Slide-Mind', extensions: ['smbackup'] }] });
+  const r = await askOpen(win, { properties: ['openFile'], filters: [{ name: 'Slide-Mind', extensions: ['smbackup'] }] });
   if (r.canceled || !r.filePaths[0]) return null;
   const data = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
   if (!data || data.app !== 'Slide-Mind' || !data.backup || !Array.isArray(data.projects)) throw new Error('bad file');
@@ -429,7 +453,7 @@ ipcMain.handle('backup:import', async (e) => {
 // ---------- Открыть PowerPoint (.pptx) ----------
 ipcMain.handle('pptx:import', async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
-  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'PowerPoint', extensions: ['pptx'] }] });
+  const r = await askOpen(win, { properties: ['openFile'], filters: [{ name: 'PowerPoint', extensions: ['pptx'] }] });
   if (r.canceled || !r.filePaths[0]) return null;
   const file = r.filePaths[0];
   if (fs.statSync(file).size > 150e6) throw new Error('big');
@@ -442,7 +466,7 @@ ipcMain.handle('pptx:import', async (e) => {
 let pngDir = null;
 ipcMain.handle('png:pick', async (e, title) => {
   const win = BrowserWindow.fromWebContents(e.sender);
-  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
+  const r = await askOpen(win, { properties: ['openDirectory', 'createDirectory'] });
   if (r.canceled || !r.filePaths[0]) return null;
   const safe = String(title || 'Slide-Mind').replace(/[\\/:*?"<>|.]/g, '').trim().slice(0, 60) || 'Slide-Mind';
   let dir = path.join(r.filePaths[0], safe + ' PNG');
@@ -468,7 +492,7 @@ const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
 
 ipcMain.handle('img:pick', async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
-  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+  const { canceled, filePaths } = await askOpen(win, {
     title: T('m.pickTitle'),
     properties: ['openFile'],
     filters: [{ name: T('m.pickFilter'), extensions: ['png', 'jpg', 'jpeg', 'gif'] }],
@@ -720,7 +744,7 @@ ipcMain.handle('doc:export', async (e, { doc, format, opts }) => {
   const ext = format === 'handout' ? 'pdf' : format.replace('cards-', '');
   const suffix = format.startsWith('cards-') ? ` (${(opts && opts.labels && opts.labels.cardsWord) || 'cards'})` : '';
   const safeName = ((doc.title || 'document') + suffix).replace(/[\\/:*?"<>|]/g, '_');
-  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+  const { canceled, filePath } = await askSave(win, {
     defaultPath: `${safeName}.${ext}`,
     filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
   });
