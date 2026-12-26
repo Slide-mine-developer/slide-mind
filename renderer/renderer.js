@@ -153,6 +153,14 @@ function place(el, x, y, w, hh) {
   return el;
 }
 
+// Иконка из контуров icons.js; толщина линии задана в пунктах слайда
+function iconSvg(o) {
+  const ns = 'http://www.w3.org/2000/svg', e = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+  for (const [k, v] of Object.entries({ d: ICONS.PATHS[o.ic], fill: 'none', stroke: DESIGNS.css(o.c), 'stroke-width': (o.pt / 72 / o.w) * 24, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) p.setAttribute(k, v);
+  e.setAttribute('viewBox', '0 0 24 24'); e.append(p);
+  return e;
+}
+
 // Новые шаблоны: рисует список фигур из DESIGNS.compose (тот же список уходит в PowerPoint)
 function drawOps(el, D, view) {
   el.classList.add('v2');
@@ -166,7 +174,8 @@ function drawOps(el, D, view) {
         color: DESIGNS.css(o.c), textAlign: o.al, justifyContent: o.va === 'bottom' ? 'flex-end' : o.va === 'middle' ? 'center' : 'flex-start',
       });
       el.append(e);
-    } else if (o.k === 'i') el.append(place(h('img', { class: 'pic bleed' + (o.round ? ' circ' : ''), src: o.img.src, alt: '' }), o.x, o.y, o.w, o.h));
+    } else if (o.k === 'i') el.append(place(h('img', { class: 'pic bleed' + (o.art ? ' art' : '') + (o.round ? ' circ' : ''), src: o.art ? `art/${o.art}.jpg` : o.img.src, alt: '' }), o.x, o.y, o.w, o.h));
+    else if (o.k === 'p') el.append(place(iconSvg(o), o.x, o.y, o.w, o.h));
     else if (o.k === 'c') el.append(place(chartSvg(o.chart, o.w * 0.72, o.h * 0.72, D), o.x, o.y, o.w, o.h));
     else if (o.k === 'hit') el.append(place(h('div', { class: 'gl op' }), o.x, o.y, o.w, o.h));
     else {

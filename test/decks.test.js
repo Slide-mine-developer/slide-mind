@@ -1,6 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
 const D = require('../renderer/designs.js');
+const ICONS = require('../renderer/icons.js');
 
 const img = { src: 'data:image/png;base64,AA==', w: 4, h: 3, credit: 'x' };
 const LONG = 'Электроэнергетическая инфраструктура — длинное пояснение, которое занимает несколько строк и подробно описывает, как устроено водоснабжение большого города';
@@ -17,6 +20,23 @@ test('новые шаблоны: все фигуры в границах сла�
       if (!ok) assert.fail([d.id, layout, n, JSON.stringify(o)].join(' '));
     }
   }
+});
+
+test('у каждого нового шаблона есть все картинки, и на слайды ставятся только они', () => {
+  const dir = path.join(__dirname, '..', 'renderer', 'art'), used = new Set();
+  const views = [{ kind: 'title', title: 'Т' }, { kind: 'thanks', thanksText: 'С' }, ...['list', 'row', 'quote', 'compare'].map((layout) => ({ kind: 'section', idx: 0, section: { heading: 'Т', layout, bullets: ['Раз', 'Два', 'Три'].slice(0, { quote: 1, compare: 2 }[layout] || 3) } }))];
+  for (const d of D.LIST.filter((x) => x.v2)) for (const v of views) for (const o of D.compose(d, v)) if (o.art) used.add(o.art);
+  assert.equal(used.size, 16 * 5);
+  for (const n of used) assert.ok(fs.statSync(path.join(dir, `${n}.jpg`)).size > 5000, n);
+  assert.equal(fs.readdirSync(dir).length, used.size); // лишнего в установщик не кладём
+});
+
+test('иконки: контуры читаются, подбор по словам на трёх языках', () => {
+  for (const [k, p] of Object.entries(ICONS.PATHS)) assert.match(p, /^M[\d\s.LCMZ-]+$/, k);
+  for (const [text, want] of [['Вода и дожди', 'drop'], ['Команда', 'people'], ['Бюджет проекта', 'coin'], ['Планеты', 'globe'], ['План урока', 'calendar'], ['Schools', 'book'], ['Energie', 'bolt'], ['Echipa', 'people'], ['Следующий шаг', null], ['Единица', null]]) assert.equal(ICONS.find(text), want, text);
+  assert.equal(ICONS.forItems([{ t: 'Аа', d: '' }, { t: 'Бб', d: '' }]), null); // нечего показать: останутся номера
+  const got = ICONS.forItems([{ t: 'Вода', d: '' }, { t: 'Река', d: '' }, { t: 'Люди', d: '' }]);
+  assert.equal(new Set(got).size, 3);
 });
 
 test('прежние шаблоны остались для готовых проектов, но не предлагаются', () => {

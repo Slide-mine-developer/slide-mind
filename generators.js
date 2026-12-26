@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const DS = require('./renderer/designs.js');
+const ICONS = require('./renderer/icons.js');
 
 const DEFAULT_LABELS = {
   question: 'Вопрос', answer: 'Ответ', thanks: 'Спасибо за внимание!', cardsWord: 'карточки',
@@ -181,6 +182,27 @@ function drawChart(pres, slide, D, ch, x, y, w, h, bare) {
   }
 }
 
+// Готовые картинки шаблонов лежат рядом с интерфейсом
+const artCache = new Map();
+function artImage(name) {
+  if (!artCache.has(name)) {
+    try { artCache.set(name, { mime: 'image/jpeg', b64: fs.readFileSync(path.join(__dirname, 'renderer', 'art', `${name}.jpg`)).toString('base64') }); } catch { return null; }
+  }
+  return artCache.get(name);
+}
+
+// Контур иконки (M, L, C, Z в сетке 24) в точках PowerPoint размером w дюймов
+function iconPoints(name, w) {
+  const k = w / 24;
+  return (ICONS.PATHS[name].match(/[MLCZ][^MLCZ]*/g) || []).flatMap((seg) => {
+    if (seg[0] === 'Z') return [{ close: true }];
+    const v = (seg.slice(1).match(/-?[\d.]+/g) || []).map((q) => +q * k), out = [];
+    if (seg[0] === 'C') for (let i = 0; i < v.length; i += 6) out.push({ x: v[i + 4], y: v[i + 5], curve: { type: 'cubic', x1: v[i], y1: v[i + 1], x2: v[i + 2], y2: v[i + 3] } });
+    else for (let i = 0; i < v.length; i += 2) out.push({ x: v[i], y: v[i + 1], ...(seg[0] === 'M' && !i ? { moveTo: true } : {}) });
+    return out;
+  });
+}
+
 // Новые шаблоны: те же фигуры, что и в предпросмотре, но настоящими объектами PowerPoint
 function drawOps(pres, slide, D, view) {
   const none = { type: 'none' };
@@ -195,8 +217,10 @@ function drawOps(pres, slide, D, view) {
     } else if (o.k === 'o') slide.addShape(pres.ShapeType.ellipse, { ...at, fill: { color: o.c }, line: none });
     else if (o.k === 'l') slide.addShape(pres.ShapeType.line, { ...at, line: { color: o.c, width: o.pt } });
     else if (o.k === 'c') drawChart(pres, slide, D, o.chart, o.x, o.y, o.w, o.h, true);
+    else if (o.k === 'p') slide.addShape(pres.ShapeType.custGeom, { ...at, points: iconPoints(o.ic, o.w), line: { color: o.c, width: o.pt } });
     else if (o.k === 'i') {
-      const img = parseDataUrl(o.img.src); if (!img) continue;
+      const img = o.art ? artImage(o.art) : parseDataUrl(o.img.src); if (!img) continue;
+      if (o.bg) { slide.background = { data: `${img.mime};base64,${img.b64}` }; continue; }
       const iw = o.img.w || 4, ih = o.img.h || 3, k = Math.max(o.w / iw, o.h / ih);
       slide.addImage({ data: `${img.mime};base64,${img.b64}`, x: o.x, y: o.y, w: iw * k, h: ih * k, rounding: !!o.round, sizing: { type: 'cover', w: o.w, h: o.h } });
     }

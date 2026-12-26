@@ -480,18 +480,6 @@ const Paint = (() => {
 
   async function paintDeco(ctx, w, h, D, shapes, kind, hero) {
     for (let s of (shapes || []).slice(0, 60)) {
-      if (s.t === 'path') {
-        ctx.save(); ctx.scale(w / 1000, w / 1000);
-        let paint = DESIGNS.css(tone(D, s.c));
-        if (s.c2 && s.g) {
-          const g = s.g.length === 4 ? ctx.createLinearGradient(...s.g) : ctx.createRadialGradient(s.g[0], s.g[1], 0, s.g[0], s.g[1], s.g[2]);
-          g.addColorStop(0, paint); g.addColorStop(1, DESIGNS.css(tone(D, s.c2))); paint = g;
-        }
-        ctx.globalAlpha = num(s.a, 1, 0, 1);
-        const p2 = new Path2D(String(s.d));
-        if (s.lw) { ctx.lineWidth = num(s.lw, 1, 0.1, 60); if (s.round) ctx.lineCap = 'round'; ctx.strokeStyle = paint; ctx.stroke(p2); } else { ctx.fillStyle = paint; ctx.fill(p2); }
-        ctx.restore(); continue;
-      }
       if (s.t === 'winter') { ctx.save(); WINTER[s.k]?.(ctx, w, h, s); ctx.restore(); continue; }
       if (kind === 'content' && !['blob', 'panel', 'fill', 'area'].includes(s.t)) s = avoidTitle(s, w, h);
       if (s.t === 'area') { paintArea(ctx, w, h, D, s, hero); continue; }
