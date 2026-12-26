@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const DS = require('./renderer/designs.js');
+const ICONS = require('./renderer/icons.js');
 
 const DEFAULT_LABELS = {
   question: 'Вопрос', answer: 'Ответ', thanks: 'Спасибо за внимание!', cardsWord: 'карточки',
@@ -52,7 +53,7 @@ function newDeck(PptxGenJS, doc, D, assets) {
   };
   pres.title = doc.title || '';
   const background = assets && assets.bg ? { data: stripData(assets.bg) } : { color: D.bg.base[0] };
-  const objects = doc.footer
+  const objects = doc.footer && !D.v2
     ? [{ text: { text: doc.footer, options: { x: 5.4, y: 5.15, w: 4.0, h: 0.3, fontSize: 10, color: D.c.footer, align: 'right', fontFace: D.font.body } } }]
     : [];
   pres.defineSlideMaster({ title: 'MAIN', background, objects });
@@ -145,10 +146,10 @@ function drawStats(pres, slide, D, stats) {
   });
 }
 
-function drawChart(pres, slide, D, ch, x, y, w, h) {
-  glass(pres, slide, D, x, y, w, h);
+function drawChart(pres, slide, D, ch, x, y, w, h, bare) {
+  if (!bare) glass(pres, slide, D, x, y, w, h);
   let cy = y + 0.1, chH = h - 0.2;
-  if (ch.title) {
+  if (ch.title && !bare) {
     slide.addText(ch.title, {
       x: x + 0.2, y: y + 0.1, w: w - 0.4, h: 0.35, fontSize: 12, bold: true, color: D.c.cardText, fontFace: D.font.head, valign: 'top', margin: 0,
     });
@@ -161,7 +162,8 @@ function drawChart(pres, slide, D, ch, x, y, w, h) {
     catAxisLabelFontSize: 10, valAxisLabelFontSize: 9, dataLabelColor: D.c.cardText, dataLabelFontSize: 10,
     legendColor: D.c.cardText, legendFontSize: 10, catAxisLabelFontFace: D.font.body, valAxisLabelFontFace: D.font.body,
   };
-  const grid = { color: '9CA3AF', size: 0.5 };
+  if (bare) common.dataLabelFormatCode = 'General';
+  const grid = { color: bare ? D.k.line : '9CA3AF', size: 0.5 };
   if (ch.type === 'doughnut') {
     pres.__chartAdd(slide, 'doughnut', data, {
       ...common, holeSize: 58, chartColors: ch.labels.map((_, i) => colors[i % colors.length]),
@@ -177,6 +179,51 @@ function drawChart(pres, slide, D, ch, x, y, w, h) {
       ...common, barDir: 'col', chartColors: [colors[0]], showValue: true, dataLabelPosition: 'outEnd', barGapWidthPct: 60,
       valGridLine: grid, catGridLine: { style: 'none' }, showLegend: false,
     });
+  }
+}
+
+// Готовые картинки шаблонов лежат рядом с интерфейсом
+const artCache = new Map();
+function artImage(name) {
+  if (!artCache.has(name)) {
+    try { artCache.set(name, { mime: 'image/jpeg', b64: fs.readFileSync(path.join(__dirname, 'renderer', 'art', `${name}.jpg`)).toString('base64') }); } catch { return null; }
+  }
+  return artCache.get(name);
+}
+
+// Контур иконки (M, L, C, Z в сетке 24) в точках PowerPoint размером w дюймов
+function iconPoints(name, w) {
+  const k = w / 24;
+  return (ICONS.PATHS[name].match(/[MLCZ][^MLCZ]*/g) || []).flatMap((seg) => {
+    if (seg[0] === 'Z') return [{ close: true }];
+    const v = (seg.slice(1).match(/-?[\d.]+/g) || []).map((q) => +q * k), out = [];
+    if (seg[0] === 'C') for (let i = 0; i < v.length; i += 6) out.push({ x: v[i + 4], y: v[i + 5], curve: { type: 'cubic', x1: v[i], y1: v[i + 1], x2: v[i + 2], y2: v[i + 3] } });
+    else for (let i = 0; i < v.length; i += 2) out.push({ x: v[i], y: v[i + 1], ...(seg[0] === 'M' && !i ? { moveTo: true } : {}) });
+    return out;
+  });
+}
+
+// Новые шаблоны: те же фигуры, что и в предпросмотре, но настоящими объектами PowerPoint
+function drawOps(pres, slide, D, view) {
+  const none = { type: 'none' };
+  for (const o of DS.compose(D, view)) {
+    const at = { x: o.x, y: o.y, w: o.w, h: o.h };
+    if (o.k === 't') {
+      slide.addText(o.s, {
+        ...at, fontSize: o.size, color: o.c, fontFace: o.font, bold: o.b, italic: o.it, align: o.al, valign: o.va, margin: 0, lineSpacingMultiple: Math.round(o.mul * 100) / 100,
+      });
+    } else if (o.k === 'r') {
+      slide.addShape(o.r ? pres.ShapeType.roundRect : pres.ShapeType.rect, { ...at, fill: { color: o.c, transparency: Math.round((1 - o.a) * 100) }, line: none, ...(o.r ? { rectRadius: o.r } : {}) });
+    } else if (o.k === 'o') slide.addShape(pres.ShapeType.ellipse, { ...at, fill: { color: o.c }, line: none });
+    else if (o.k === 'l') slide.addShape(pres.ShapeType.line, { ...at, line: { color: o.c, width: o.pt } });
+    else if (o.k === 'c') drawChart(pres, slide, D, o.chart, o.x, o.y, o.w, o.h, true);
+    else if (o.k === 'p') slide.addShape(pres.ShapeType.custGeom, { ...at, points: iconPoints(o.ic, o.w), line: { color: o.c, width: o.pt } });
+    else if (o.k === 'i') {
+      const img = o.art ? artImage(o.art) : parseDataUrl(o.img.src); if (!img) continue;
+      if (o.bg) { slide.background = { data: `${img.mime};base64,${img.b64}` }; continue; }
+      const iw = o.img.w || 4, ih = o.img.h || 3, k = Math.max(o.w / iw, o.h / ih);
+      slide.addImage({ data: `${img.mime};base64,${img.b64}`, x: o.x, y: o.y, w: iw * k, h: ih * k, rounding: !!o.round, sizing: { type: 'cover', w: o.w, h: o.h } });
+    }
   }
 }
 
@@ -530,6 +577,10 @@ function freeTitle(slide, D, txt, sub, T) {
 function titleSlide(pres, D, doc, lab, kicker, assets) {
   const slide = pres.addSlide({ masterName: 'MAIN' });
   if (assets && assets.slideBg && assets.slideBg.title) slide.background = { data: stripData(assets.slideBg.title) };
+  if (D.v2) {
+    drawOps(pres, slide, D, { kind: 'title', title: doc.title, subtitle: doc.subtitle, footer: doc.footer, custom: !!doc.background, cover: assets && assets.cover ? { src: assets.cover, w: 3.9, h: 5.625 } : null });
+    return slide;
+  }
   const cov = assets && assets.cover && parseDataUrl(assets.cover);
   if (D.tl) {
     const T = cov ? { ...D.tl, x: 0.6, w: 5.2, align: 'left' } : D.tl;
@@ -559,6 +610,10 @@ function titleSlide(pres, D, doc, lab, kicker, assets) {
 function thanksSlide(pres, D, doc, lab, assets) {
   const slide = pres.addSlide({ masterName: 'MAIN' });
   if (assets && assets.slideBg && assets.slideBg.thanks) slide.background = { data: stripData(assets.slideBg.thanks) };
+  if (D.v2) {
+    drawOps(pres, slide, D, { kind: 'thanks', title: doc.title, footer: doc.footer, thanksText: lab.thanks, custom: !!doc.background, madeWith: doc.madeWith ? lab.madeWith || 'Slide-Mind' : '' });
+    return slide;
+  }
   if (D.tl) { freeTitle(slide, D, lab.thanks, doc.title || '', { ...D.tl, y: 1.7, h: 1.4, size: 52, ...(D.tlT || {}) }); return slide; }
   glass(pres, slide, D, 2.0, 1.6, 6.0, 2.3);
   slide.addText(lab.thanks, {
@@ -583,11 +638,12 @@ async function toPptx(doc, filePath, ctx) {
     lastSlide = sl;
     const sb = ctx.assets && ctx.assets.slideBg && ctx.assets.slideBg.sec && ctx.assets.slideBg.sec[i];
     if (sb) sl.background = { data: stripData(sb) };
-    drawSection(pres, sl, D, doc, s, i, ctx.assets);
+    if (D.v2) drawOps(pres, sl, D, { kind: 'section', section: s, idx: i, title: doc.title, footer: doc.footer, custom: !!doc.background });
+    else drawSection(pres, sl, D, doc, s, i, ctx.assets);
     if (s.notes && String(s.notes).trim()) sl.addNotes(String(s.notes));
   });
   if (doc.thanks !== false) lastSlide = thanksSlide(pres, D, doc, lab, ctx.assets);
-  if (doc.madeWith && lastSlide) {
+  if (doc.madeWith && lastSlide && !(D.v2 && doc.thanks !== false)) {
     lastSlide.addText(lab.madeWith || 'Slide-Mind', { x: 0.6, y: 5.15, w: 3.5, h: 0.3, fontSize: 10, color: D.c.footer, fontFace: D.font.body, margin: 0 });
   }
   await pres.writeFile({ fileName: filePath });

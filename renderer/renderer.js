@@ -18,7 +18,7 @@ function ico(name) {
 
 // ---------- Состояние ----------
 let S = { lang: 'ru', appTheme: 'auto', accent: 'violet', aiLang: 'auto', model: 'auto', level: 0,
-  defaultDesign: 'aurora', footer: '', thanks: true };
+  defaultDesign: DESIGNS.fresh(), footer: '', thanks: true };
 let MODELS = [];
 let GROQ_MODELS = [];
 let doc = null;            // текущий проект
@@ -140,7 +140,7 @@ function buildStaticSelects() {
   fillSelect($('langQuick'), Object.entries(LANGS), S.lang);
   fillSelect($('nKind'), ['notes', 'slides', 'cards'].map((k) => [k, t('kind.' + k)]));
   fillSelect($('nSubject'), SUBJECTS.map((s) => [s.id, `${s.emoji} ${subjectName(s)}`]));
-  fillSelect($('nDesign'), DESIGNS.LIST.map((d) => [d.id, designName(d)]), S.defaultDesign);
+  fillSelect($('nDesign'), DESIGNS.offered().map((d) => [d.id, designName(d)]), S.defaultDesign);
 }
 
 // ---------- Слайд (общий для предпросмотра и миниатюр) ----------
@@ -153,12 +153,48 @@ function place(el, x, y, w, hh) {
   return el;
 }
 
+// Иконка из контуров icons.js; толщина линии задана в пунктах слайда
+function iconSvg(o) {
+  const ns = 'http://www.w3.org/2000/svg', e = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+  for (const [k, v] of Object.entries({ d: ICONS.PATHS[o.ic], fill: 'none', stroke: DESIGNS.css(o.c), 'stroke-width': (o.pt / 72 / o.w) * 24, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) p.setAttribute(k, v);
+  e.setAttribute('viewBox', '0 0 24 24'); e.append(p);
+  return e;
+}
+
+// Новые шаблоны: рисует список фигур из DESIGNS.compose (тот же список уходит в PowerPoint)
+function drawOps(el, D, view) {
+  el.classList.add('v2');
+  el.style.backgroundColor = DESIGNS.css(D.k.bg);
+  const cls = { title: 'ttl', sub: 'muted', foot: 'foot' };
+  for (const o of DESIGNS.compose(D, { ...view, madeWith: view.madeWith ? t('x.madeWith') : '' })) {
+    if (o.k === 't') {
+      const e = place(h('div', { class: 'tx op ' + (cls[o.role] || '') }, h('div', {}, o.s)), o.x, o.y, o.w, o.h);
+      Object.assign(e.style, {
+        fontFamily: `'${o.font}', 'Segoe UI', sans-serif`, fontSize: ptq(o.font === 'Unbounded' ? o.size * 0.84 : o.size), fontWeight: o.b ? 700 : 400, lineHeight: o.lh,
+        color: DESIGNS.css(o.c), textAlign: o.al, justifyContent: o.va === 'bottom' ? 'flex-end' : o.va === 'middle' ? 'center' : 'flex-start',
+      });
+      el.append(e);
+    } else if (o.k === 'i') el.append(place(h('img', { class: 'pic bleed' + (o.art ? ' art' : '') + (o.round ? ' circ' : ''), src: o.art ? `art/${o.art}.jpg` : o.img.src, alt: '' }), o.x, o.y, o.w, o.h));
+    else if (o.k === 'p') el.append(place(iconSvg(o), o.x, o.y, o.w, o.h));
+    else if (o.k === 'c') el.append(place(chartSvg(o.chart, o.w * 0.72, o.h * 0.72, D), o.x, o.y, o.w, o.h));
+    else if (o.k === 'hit') el.append(place(h('div', { class: 'gl op' }), o.x, o.y, o.w, o.h));
+    else {
+      const e = place(h('div', {}), o.x, o.k === 'l' ? o.y - o.pt / 144 : o.y, o.w, o.k === 'l' ? o.pt / 72 : o.h);
+      e.style.background = DESIGNS.css(o.c, o.a);
+      if (o.k === 'o') e.style.borderRadius = '50%'; else if (o.r) e.style.borderRadius = cq(o.r);
+      el.append(e);
+    }
+  }
+  return el;
+}
+
 /**
  * view: { kind: 'title'|'section'|'thanks', title, subtitle, kicker, footer, section, idx, thanksText }
  */
 function buildSlide(designId, view) {
   const D = DESIGNS.withFonts(DESIGNS.byId(designId), view.fonts && view.fonts.head, view.fonts && view.fonts.body);
   const el = h('div', { class: 'slide' });
+  if (D.v2) return drawOps(el, D, view);
   const set = (k, v) => el.style.setProperty(k, v);
   const c = D.c;
   set('--c-title', DESIGNS.css(c.title)); set('--c-kicker', DESIGNS.css(c.kicker)); set('--c-footer', DESIGNS.css(c.footer));
@@ -586,7 +622,7 @@ async function renderPreview() {
   pv = Math.max(0, Math.min(pv, vs.length - 1));
   const v = vs[pv];
   const slide = buildSlide(doc.design, {
-    ...v, title: doc.title, subtitle: doc.subtitle, cover: doc.cover, footer: doc.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks'),
+    ...v, title: doc.title, subtitle: doc.subtitle, cover: doc.cover, footer: doc.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks'), custom: !!doc.background,
   });
   $('preview').replaceChildren(slide);
   enableInlineEdit(slide, v);
@@ -744,7 +780,7 @@ function startPresent(rehearse = false) {
   try { ov.requestFullscreen?.(); } catch { /* не страшно */ }
   const draw = async () => {
     const v = vs[i];
-    const slide = buildSlide(doc.design, { ...v, title: doc.title, subtitle: doc.subtitle, cover: doc.cover, footer: doc.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks') });
+    const slide = buildSlide(doc.design, { ...v, title: doc.title, subtitle: doc.subtitle, cover: doc.cover, footer: doc.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks'), custom: !!doc.background });
     stage.replaceChildren(slide);
     stage.className = 'p-stage';
     if (S.transition && S.transition !== 'none') { void stage.offsetWidth; stage.classList.add('tr-' + S.transition); }
@@ -752,7 +788,7 @@ function startPresent(rehearse = false) {
     noteEl.textContent = (v.section && v.section.notes) || '';
     ppNotes.textContent = (v.section && v.section.notes) || t('pres.noNotes');
     const nv = vs[i + 1];
-    if (nv) nextBox.replaceChildren(buildSlide(doc.design, { ...nv, title: doc.title, subtitle: doc.subtitle, cover: doc.cover, footer: doc.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks') }));
+    if (nv) nextBox.replaceChildren(buildSlide(doc.design, { ...nv, title: doc.title, subtitle: doc.subtitle, cover: doc.cover, footer: doc.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks'), custom: !!doc.background }));
     else nextBox.replaceChildren(h('div', { class: 'pp-end' }, t('pres.end')));
     await setSlideBg(slide, doc.design, bgFor(v) || doc.background, 960, 540, bgKind(v), v.idx || 0);
   };
@@ -910,18 +946,15 @@ async function saveNow() {
 
 // ---------- Хаб ----------
 async function buildDesignGalleries() {
-  const sample = {
-    kind: 'section', idx: 0, title: t('sample.project'),
-    section: { heading: t('sample.heading'), bullets: [t('sample.b1'), t('sample.b2'), t('sample.b3')] },
-  };
+  const sample = { kind: 'title', title: t('sample.project'), subtitle: t('sample.heading') };
   const make = async (box, selectedId, onPick) => {
     box.replaceChildren();
-    for (const d of DESIGNS.LIST) {
+    for (const d of DESIGNS.offered()) {
       const slide = buildSlide(d.id, sample);
       const card = h('button', { class: 'design-card' + (d.id === selectedId ? ' selected' : ''), onclick: () => onPick(d.id) },
         h('div', { class: 'thumb-wrap' }, slide), h('span', null, designName(d)));
       box.append(card);
-      setSlideBg(slide, d.id, null, 480, 270);
+      setSlideBg(slide, d.id, null, 480, 270, 'title');
     }
   };
   await make($('designGallery'), null, (id) => openNewDialog('slides', 'none', id));
@@ -1038,7 +1071,7 @@ function renderNewPickers() {
   }, ico(KIND_ICON[k]), h('span', null, t('kind.' + k)))));
   const sample = { kind: 'title', title: $('nTopic').value.trim() || t('sample.project'), kicker: t('sample.heading') };
   const cur = $('nDesign').value;
-  $('nDesignPick').replaceChildren(...DESIGNS.LIST.map((d) => {
+  $('nDesignPick').replaceChildren(...DESIGNS.offered(cur).map((d) => {
     const slide = buildSlide(d.id, sample);
     setSlideBg(slide, d.id, null, 480, 270, 'title');
     return h('button', {
@@ -1639,17 +1672,14 @@ function syncDesignPanel() {
   customDelBtn().classList.toggle('hidden', !(DESIGNS.byId(doc.design).custom));
   const box = $('dpGallery');
   box.replaceChildren();
-  const sample = {
-    kind: 'section', idx: 0, title: doc.title || t('sample.project'),
-    section: { heading: t('sample.heading'), bullets: [t('sample.b1'), t('sample.b2'), t('sample.b3')] },
-  };
-  for (const d of DESIGNS.LIST) {
+  const sample = { kind: 'title', title: doc.title || t('sample.project'), subtitle: doc.subtitle || t('sample.heading'), custom: !!doc.background };
+  for (const d of DESIGNS.offered(doc.design)) {
     const slide = buildSlide(d.id, { ...sample, fonts: docFonts() });
     box.append(h('button', {
       class: 'design-card' + (d.id === doc.design ? ' selected' : ''),
       onclick: () => { doc.design = d.id; changed(); syncDesignPanel(); renderPreview(); renderCards(); },
     }, h('div', { class: 'thumb-wrap' }, slide), h('span', null, designName(d))));
-    setSlideBg(slide, d.id, doc.background, 480, 270);
+    setSlideBg(slide, d.id, doc.background, 480, 270, 'title');
   }
 }
 
@@ -1696,9 +1726,9 @@ async function openCatalog() {
   const grid = h('div', { class: 'design-gallery cat-grid' });
   const chips = h('div', { class: 'chips' });
   const inEditor = () => doc && !$('view-editor').classList.contains('hidden');
-  const pass = (d) => filter === 'all' || (filter === 'ny' ? !!d.ny : filter === 'mine' ? d.custom : filter === 'deco' ? !!d.deco : (d.cat || (d.dark ? 'dark' : 'light')) === filter);
+  const pass = (d) => (filter === 'old' ? !!d.old : d.old ? false : filter === 'all') || (filter !== 'old' && !d.old && filter !== 'all') && (filter === 'ny' ? !!d.ny : filter === 'mine' ? d.custom : (d.cat || (d.dark ? 'dark' : 'light')) === filter);
   const draw = () => {
-    chips.replaceChildren(...['all', 'ny', 'deco', 'light', 'dark', 'mine'].map((k) =>
+    chips.replaceChildren(...['all', 'light', 'dark', 'ny', 'mine', 'old'].map((k) =>
       h('button', { class: 'chip' + (k === filter ? ' on' : ''), type: 'button', onclick: () => { filter = k; draw(); } }, t('cat.f.' + k))));
     const items = DESIGNS.LIST.filter(pass);
     grid.replaceChildren(...items.map((d) => {
@@ -1714,7 +1744,7 @@ async function openCatalog() {
         h('button', { class: 'btn ghost', type: 'button', onclick: async (e) => {
           e.stopPropagation();
           S.templates = await window.api.tplDelete(d.id); registerAll();
-          if (doc && doc.design === d.id) { doc.design = 'aurora'; changed(); }
+          if (doc && doc.design === d.id) { doc.design = DESIGNS.fresh(); changed(); }
           draw();
         } }, t('ct.del'))) : null;
       return h('div', { class: 'design-card cat-card' + (inEditor() && doc.design === d.id ? ' selected' : ''), onclick: pick },
@@ -1752,7 +1782,7 @@ function customDelBtn() {
         const cur = DESIGNS.byId(doc.design);
         if (!cur.custom) return;
         await persistSettings({ customDesigns: (S.customDesigns || []).filter((x) => x.id !== cur.id) });
-        doc.design = 'aurora'; changed(); syncDesignPanel(); renderPreview();
+        doc.design = DESIGNS.fresh(); changed(); syncDesignPanel(); renderPreview();
       },
     }, t('ct.del'));
     $('dpCustom').after(b);
@@ -2060,7 +2090,7 @@ function openSettings() {
   $('sKeyGroq').value = '';
   fillSelect($('sAiLang'), [['auto', t('s.aiLangAuto')], ...Object.entries(LANGS)], S.aiLang);
   fillSelect($('sLevel'), [0, 1, 2, 3].map((i) => [String(i), t('lvl.' + i)]), String(S.level));
-  fillSelect($('sDesign'), DESIGNS.LIST.map((d) => [d.id, designName(d)]), S.defaultDesign);
+  fillSelect($('sDesign'), DESIGNS.offered().map((d) => [d.id, designName(d)]), S.defaultDesign);
   $('sFooter').value = S.footer || '';
   $('sThanks').checked = S.thanks !== false;
   $('sKey').value = '';
@@ -2191,7 +2221,7 @@ const DEMO = {
 
 async function openSample() {
   const D = DEMO[S.lang] || DEMO.en;
-  doc = makeDoc('slides', 'none', D.title, 'corp-sky');
+  doc = makeDoc('slides', 'none', D.title, 'd-orbit');
   doc.subtitle = D.sub;
   doc.sections = D.secs.map((x) => JSON.parse(JSON.stringify({ image: null, ...x })));
   await saveNow();

@@ -538,7 +538,7 @@
     const nm2 = { ru: String(o.name || 'Моя тема'), ro: String(o.name || 'Tema mea'), en: String(o.name || 'My theme') };
     if (o.base) {
       const B = LIST.find((d) => d.id === o.base && !d.custom) || LIST[0];
-      return { ...withFonts(B, o.fHead, o.fBody), id: String(o.id), custom: true, name: nm2, author: '' };
+      return { ...withFonts(B, o.fHead, o.fBody), id: String(o.id), custom: true, old: false, name: nm2, author: '' };
     }
     const bg1 = HEX.test(o.bg1 || '') ? o.bg1.toUpperCase() : '1B1B2F';
     const bg2 = HEX.test(o.bg2 || '') ? o.bg2.toUpperCase() : bg1;
@@ -723,5 +723,7 @@
     return { cols, cw, parts, pt, textH };
   }
 
-  return { LIST, FONTS, fontOk, withFonts, byId, isBig, onAccent, photoBg, makeCustom, setCustom, decoFor, isPhoto, hasChart, statsOf, bodyArea, chartColors, css, nm, parseItem, pickLayout, availableLayouts, initials, quoteParts, fitSize, textHeight, flatTexts, listMetrics };
+  const api = { LIST, FONTS, fontOk, withFonts, byId, isBig, onAccent, photoBg, makeCustom, setCustom, decoFor, isPhoto, hasChart, statsOf, bodyArea, chartColors, css, nm, parseItem, pickLayout, availableLayouts, initials, quoteParts, fitSize, textHeight, flatTexts, listMetrics };
+  const decks = typeof module === 'object' && module.exports ? require('./decks.js') : self.DECKS;
+  return decks(api);
 });

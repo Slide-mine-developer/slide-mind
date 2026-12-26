@@ -38,7 +38,7 @@ function defaults() {
   const loc = String(app.getLocale() || '').slice(0, 2);
   return {
     lang: LANGS.includes(loc) ? loc : 'ru', appTheme: 'auto', accent: 'violet', aiLang: 'auto', model: 'auto',
-    level: 0, defaultDesign: 'aurora', footer: '', thanks: true, provider: 'gemini', groqModel: 'auto', orModel: 'openrouter/free', customUrl: '', customModel: '', customDesigns: [], transition: 'fade',
+    level: 0, defaultDesign: DESIGNS.fresh(), footer: '', thanks: true, provider: 'gemini', groqModel: 'auto', orModel: 'openrouter/free', customUrl: '', customModel: '', customDesigns: [], transition: 'fade',
   };
 }
 
@@ -79,7 +79,7 @@ function sanitize(s, base) {
     aiLang: o.aiLang === 'auto' || LANGS.includes(o.aiLang) ? o.aiLang : 'auto',
     model: o.model === 'auto' || MODELS.some((m) => m.id === o.model) ? o.model : 'auto',
     level: [0, 1, 2, 3].includes(Number(o.level)) ? Number(o.level) : 0,
-    defaultDesign: DESIGNS.byId(o.defaultDesign).id,
+    defaultDesign: DESIGNS.fresh(o.defaultDesign),
     footer: String(o.footer || '').slice(0, 80),
     thanks: o.thanks !== false,
     customUrl: /^(https:\/\/|http:\/\/localhost)[^\s]{3,200}$/.test(String(o.customUrl || '')) ? String(o.customUrl) : '',

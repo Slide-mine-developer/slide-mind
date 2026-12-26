@@ -73,7 +73,7 @@
   // ---------- Готовые презентации ----------
   const DECKS = {
     results: {
-      design: 'ny-night',
+      design: 'd-nynight',
       ru: { title: 'Итоги года', sub: 'Что получилось и что дальше', secs: [
         { heading: 'Год в трёх словах', bullets: ['Учёба', 'Друзья', 'Открытия'], notes: 'Замените слова на свои.' },
         { heading: 'Главные достижения', bullets: ['Достижение 1 — чем вы гордитесь', 'Достижение 2 — что далось труднее всего', 'Достижение 3 — что удивило'] },
@@ -94,7 +94,7 @@
       ] },
     },
     plans: {
-      design: 'ny-frost',
+      design: 'd-nyfrost',
       ru: { title: 'Планы на новый год', sub: 'Цели и первые шаги', secs: [
         { heading: 'Мои цели', bullets: ['Учёба — подтянуть один предмет', 'Здоровье — больше гулять', 'Хобби — попробовать новое'] },
         { heading: 'План по сезонам', layout: 'steps', bullets: ['Зима — выбрать цели', 'Весна — начать', 'Лето — продолжить', 'Осень — подвести итог'] },
@@ -112,7 +112,7 @@
       ] },
     },
     traditions: {
-      design: 'ny-red',
+      design: 'd-nyred',
       ru: { title: 'Новогодние традиции', sub: 'Как встречают праздник в разных странах', secs: [
         { heading: 'Испания', bullets: ['В полночь съедают 12 виноградин — по одной на каждый удар часов'] },
         { heading: 'Япония', bullets: ['Едят длинную лапшу тосикоси-соба — пожелание долгой жизни', 'В храмах бьют в колокол 108 раз'] },
@@ -159,6 +159,7 @@
       await setSlideBg(slide, designId, null, 1920, 1080, 'title', 0);
       const bg = slide.style.backgroundImage.slice(5, -2);
       await Object.assign(new Image(), { src: bg }).decode().catch(() => {});
+      await Promise.all([...slide.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
       await document.fonts.ready;
       await new Promise((r) => setTimeout(r, 200));
       const b = slide.getBoundingClientRect();
@@ -169,7 +170,7 @@
   }
 
   function openCard() {
-    let design = 'ny-night';
+    let design = 'd-nynight';
     const greet = h('input', { maxlength: 40, value: t('ny.greetDef') });
     const msg = h('input', { maxlength: 120, value: t('ny.msgDef') });
     const sign = h('input', { maxlength: 40 });
@@ -180,10 +181,10 @@
       const slide = make();
       prev.replaceChildren(slide);
       setSlideBg(slide, design, null, 960, 540, 'title');
-      chips.replaceChildren(...DESIGNS.LIST.filter((d) => d.ny).map((d) => h('button', {
+      chips.replaceChildren(...DESIGNS.LIST.filter((d) => d.ny && !d.old).map((d) => h('button', {
         type: 'button', class: 'chip' + (d.id === design ? ' on' : ''),
         onclick: () => { design = d.id; preview(); },
-      }, designName(d).split(': ')[1])));
+      }, designName(d).split(': ')[1] || designName(d))));
     };
     for (const input of [greet, msg, sign]) input.addEventListener('input', preview);
     const dlg = h('dialog', { class: 'ny-dlg' },
