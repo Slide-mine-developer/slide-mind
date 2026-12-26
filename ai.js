@@ -18,6 +18,8 @@ const GROQ_MODELS = [
 ];
 
 const LANG_EN = { ru: 'Russian', ro: 'Romanian', en: 'English' };
+const TIMEOUT_MS = 90000;
+const textLimit = (p) => (p.provider === 'gemini' || !p.provider ? 30000 : p.provider === 'custom' ? 20000 : 7000);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function extractJson(text, lang) {
@@ -33,6 +35,7 @@ async function requestModel(apiKey, model, prompt, lang) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const res = await fetch(url, {
     method: 'POST',
+    signal: AbortSignal.timeout(TIMEOUT_MS),
     headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -62,6 +65,7 @@ async function requestModel(apiKey, model, prompt, lang) {
 async function requestGroq(apiKey, model, prompt, lang) {
   const send = (extra) => fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
+    signal: AbortSignal.timeout(TIMEOUT_MS),
     headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({
       model,
@@ -97,6 +101,7 @@ async function requestGroq(apiKey, model, prompt, lang) {
 async function requestCompat(url, apiKey, model, prompt, lang) {
   const res = await fetch(url, {
     method: 'POST',
+    signal: AbortSignal.timeout(TIMEOUT_MS),
     headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}`, 'X-Title': 'Slide-Mind' },
     body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], max_tokens: 5000 }),
   });
@@ -136,6 +141,7 @@ async function callAI(apiKey, prompt, model, lang, provider, baseUrl) {
         return await request(apiKey, id, prompt, lang);
       } catch (e) {
         lastErr = e;
+        if (e.name === 'TimeoutError') throw new Error(I18N.t(lang, 'ai.busy'));
         const s = e.status;
         if (s === 400 || s === 401 || s === 403) throw new Error(I18N.t(lang, 'ai.rejected', { code: s, name: ({ gemini: 'Gemini', groq: 'Groq', openrouter: 'OpenRouter', custom: baseUrl ? String(baseUrl).replace(/^https?:\/\//, '').split('/')[0] : 'API' })[provider] || 'Gemini' }));
         if (s === 404 || s === 413 || s === 429 || s === 204) break;           // модель недоступна: сразу к следующей
@@ -186,16 +192,16 @@ async function generateWithAI(apiKey, p) {
     `Create ${what}.`,
     ...ctxLines(p),
     `Topic: ${topic || '(derive it from the text below)'}`,
-    source ? `Base it on this text:\n${String(source).slice(0, (p.provider === 'gemini' || !p.provider ? 30000 : p.provider === 'custom' ? 20000 : 7000))}` : '',
+    source ? `Base it on this text:\n${String(source).slice(0, textLimit(p))}` : '',
     kind === 'slides'
       ? 'SLIDE RULES: each slide has 3 points (4 at most), every point is ONE plain short phrase of 6-10 words (do NOT use the "Term — explanation" form on slides, and for dates write "1941 — USSR is attacked" in at most 6 words after the year), never full paragraphs. The heading is the slide\'s takeaway as a short sentence (up to 8 words), not a topic label: write "By 2019 we saw a black hole shadow" instead of "History". Put the details and the spoken explanation into "notes" (2-3 natural sentences the presenter says out loud).'
       : 'Each section has 3-6 short points (up to 20 words each).',
     kind === 'slides' ? '' : 'Where it fits, write a point as "Term — short explanation" (with an em dash): this renders as a nice card.',
-    'Return ONLY JSON in this format:',
     'Also add "image": a 3-6 word ENGLISH photo search phrase for that section. It MUST start with the exact English proper name of the main subject of the whole topic (for example "Maybach Exelero", "Eiffel Tower", "Alexander the Great"), followed by what the section shows (for example "Maybach Exelero rear view", "Maybach Exelero interior"). A photo must show the subject itself, never unrelated people or scenes. For an abstract section use the subject name plus a concrete visible detail.',
     'Numbers: when the topic has real, well-known figures, add to up to a third of the sections an optional "stats" (1-3 big facts: {"value":"70 mln","label":"short caption"}) and/or one "chart" ({"type":"bar|line|doughnut","title":"...","labels":["..",".."],"values":[numbers]}, 3-6 points; use doughnut only for parts of a whole). Use only reliable, well-known data (round numbers are fine); never invent statistics. If you are not sure, leave stats and chart out.',
     kind === 'slides' ? 'Big fact: make up to 2 slides a single striking number: "stats" with exactly ONE item and at most one short point (e.g. value "4 mln", label "solar masses in Sgr A*"); use only reliable figures.' : '',
     'Dates: for history/timelines, write points that start with the year, e.g. "1939 — war begins" (3-5 points).',
+    'Return ONLY JSON in this format:',
     '{"title":"...","cover":"the exact English name of the main subject of the whole topic, e.g. Maybach Exelero","sections":[{"heading":"...","image":"...","bullets":["...","..."],"notes":"...","stats":[{"value":"...","label":"..."}],"chart":{"type":"bar","title":"...","labels":["..",".."],"values":[1,2]}}]}',
   ].filter(Boolean).join('\n');
 
@@ -225,7 +231,7 @@ async function generateCards(apiKey, p) {
     `Create ${count} study flashcards: a short question and a short, exact answer.`,
     ...ctxLines(p),
     topic ? `Topic: ${topic}` : '',
-    material ? `Base them on this material:\n${material}` : '',
+    material ? `Base them on this material:\n${material.slice(0, textLimit(p))}` : '',
     'Vary the questions: definitions, dates, causes, examples.',
     'Return ONLY JSON in this format:',
     '{"cards":[{"q":"question","a":"answer"}]}',
@@ -270,7 +276,7 @@ async function generateQuiz(apiKey, p) {
   const prompt = [
     `Create a multiple-choice quiz of ${count} questions based ONLY on the material below.`,
     ...ctxLines(p),
-    `Material:\n${material.slice(0, (p.provider === 'gemini' || !p.provider ? 30000 : p.provider === 'custom' ? 20000 : 7000))}`,
+    `Material:\n${material.slice(0, textLimit(p))}`,
     'Each question has exactly 4 short answer options and exactly one correct option. Wrong options must be plausible but clearly wrong. Vary the position of the correct option.',
     'Add a one-sentence "explain" saying why the correct option is right.',
     'Return ONLY JSON in this format:',
@@ -296,7 +302,7 @@ async function generateDefense(apiKey, p) {
   const prompt = [
     'You are a strict but fair examiner. List 8-10 questions the audience or a committee is most likely to ask after this talk, hardest and most probable first.',
     ...ctxLines(p),
-    `Material:\n${material.slice(0, (p.provider === 'gemini' || !p.provider ? 30000 : p.provider === 'custom' ? 20000 : 7000))}`,
+    `Material:\n${material.slice(0, textLimit(p))}`,
     'For each question write a draft answer of 2-4 spoken sentences. Use facts from the material; where the material has no answer, say what the speaker should check or prepare instead of inventing numbers.',
     'Return ONLY JSON in this format:',
     '{"questions":[{"q":"question","a":"draft answer"}]}',

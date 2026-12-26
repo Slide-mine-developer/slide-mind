@@ -166,4 +166,13 @@ function planRestore(incoming, existing, newId) {
   return { write, added, copies, skipped, bad };
 }
 
-module.exports = { parsePptx, parseXml, findAll, planRestore };
+// Запись через временный файл: при сбое старый файл остаётся целым
+function writeAtomic(file, data) {
+  const fs = require('fs');
+  const tmp = file + '.tmp';
+  const fd = fs.openSync(tmp, 'w');
+  try { fs.writeFileSync(fd, data); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  fs.renameSync(tmp, file);
+}
+
+module.exports = { writeAtomic, parsePptx, parseXml, findAll, planRestore };

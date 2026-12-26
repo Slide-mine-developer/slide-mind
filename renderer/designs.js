@@ -409,6 +409,96 @@
     },
   ];
 
+  // ---------- Новогодние шаблоны ----------
+  // Рисунки (ели, сугробы, игрушки, гирлянда) рисует paint.js; здесь только расстановка
+  const art = (k, o) => ({ t: 'winter', k, ...o });
+  const flurry = (seed, n, big = 0, c = 'FFFFFF', a = 1) => art('flurry', { seed, n, big, c, a });
+  const hill = (c, c2, ...pts) => art('hill', { c, c2, pts });
+  const fir = (x, y, s, c, c2, snow) => art('fir', { x, y, s, c, c2, snow });
+  const winter = (o) => ({
+    dark: true, kickless: true, hbold: true, cat: 'dark', ny: true, font: FONT,
+    tl: { x: 1, y: 1.05, w: 8, h: 1.8, size: 50, align: 'center', valign: 'bottom', color: o.c.title, sub: o.c.cardText },
+    ...o,
+  });
+
+  const NIGHT = (x, y, s) => fir(x, y, s, '1D5C4C', '2A7A62', 'E8F1FF');
+  const nightGround = [hill('6F8FD0', '4C6BB0', 0.82, 0.77, 0.86, 0.9, 0.8, 0.84), hill('F4F8FF', 'BFD3F5', 0.9, 0.94, 0.91, 0.96, 0.92, 0.89)];
+  const nightLow = [hill('6F8FD0', '4C6BB0', 0.945, 0.975, 0.955, 0.985, 0.96), hill('F4F8FF', 'BFD3F5', 0.985, 0.965, 0.995, 0.97, 0.98)];
+  const FROST = (x, y, s) => fir(x, y, s, '3F7CAC', '5B98C6', 'FFFFFF');
+  const frostGround = [hill('C3DDF3', 'A9CBEA', 0.83, 0.78, 0.87, 0.9, 0.81, 0.85), hill('FFFFFF', 'E3F0FB', 0.9, 0.94, 0.91, 0.96, 0.92, 0.89)];
+  const frostLow = [hill('C3DDF3', 'A9CBEA', 0.945, 0.975, 0.955, 0.985, 0.96), hill('FFFFFF', 'E3F0FB', 0.985, 0.965, 0.995, 0.97, 0.98)];
+  const gold = (x, y, s) => art('bauble', { x, y, s, c: 'E5AE38', c2: 'FFF0B8', c3: '8A5C10' });
+  const green = (x, y, s) => art('bauble', { x, y, s, c: '1F7A55', c2: 'A8E6C8', c3: '0B3A27' });
+  const ivory = (x, y, s) => art('bauble', { x, y, s, c: 'EDE3D0', c2: 'FFFFFF', c3: 'A8967A' });
+  const sprig = (x, y, s, r, seed) => art('sprig', { x, y, s, r, seed });
+  const lights = (y, sag, swags, o = {}) => art('lights', { y, sag, swags, ...o });
+
+  LIST.push(
+    winter({
+      id: 'ny-night', name: { ru: 'Новый год: зимняя ночь', ro: 'Anul Nou: noapte de iarnă', en: 'New Year: winter night' },
+      bg: { base: ['070F2E', '2A4C8F'], angle: 180, blobs: [[0.5, 0.95, 0.45, '5C7FC9', 0.45]] },
+      card: { fill: 'FFFFFF', transp: 88, line: 'FFFFFF', lineTransp: 75, shadow: false, radius: 0.14 },
+      c: { title: 'FFFFFF', kicker: 'FFD97A', footer: '243660', cardText: 'FFFFFF', cardMuted: 'D5DEF5', accent: 'FFD97A', accent2: '8FB4F5' },
+      doc: { accent: '23407A', band: ['0B1640', '23407A'], font: 'Onest', paper: 'FFFFFF' },
+      deco: {
+        title: [flurry(11, 130, 7), art('moon', { x: 0.865, y: 0.19, s: 0.033 }), ...nightGround,
+          NIGHT(0.075, 0.93, 0.19), NIGHT(0.165, 0.94, 0.12), NIGHT(0.925, 0.91, 0.16), NIGHT(0.85, 0.95, 0.09)],
+        content: [
+          [flurry(3, 60, 0, 'FFFFFF', 0.7), ...nightLow, NIGHT(0.028, 0.975, 0.075)],
+          [flurry(8, 60, 0, 'FFFFFF', 0.7), ...nightLow, NIGHT(0.972, 0.975, 0.075)],
+        ],
+        thanks: [flurry(21, 130, 7), ...nightGround, NIGHT(0.09, 0.93, 0.2), NIGHT(0.18, 0.95, 0.11), NIGHT(0.91, 0.93, 0.2), NIGHT(0.82, 0.95, 0.11)],
+      },
+    }),
+    winter({
+      id: 'ny-red', name: { ru: 'Новый год: красный', ro: 'Anul Nou: roșu', en: 'New Year: red' },
+      bg: { base: ['5E0A16', 'A91D2C'], angle: 150, grain: true, blobs: [[0.5, 0.35, 0.45, 'D6424A', 0.55]] },
+      card: { fill: 'FFF8EC', transp: 0, line: 'E9C77B', lineTransp: 0, shadow: true, radius: 0.14 },
+      c: { title: 'FFF1C9', kicker: 'FFD97A', footer: 'F6D8C8', cardText: '4A0D15', cardMuted: '7C3A40', accent: 'C28A1E', accent2: '1F6B4F' },
+      tl: { x: 1, y: 1.2, w: 8, h: 1.8, size: 50, align: 'center', valign: 'bottom', color: 'FFF1C9', sub: 'FFE7D6' },
+      doc: { accent: 'A51C2C', band: ['7A0F1D', 'B3202F'], font: 'Onest', paper: 'FFFFFF' },
+      deco: {
+        title: [flurry(5, 70, 0, 'FFE3A0', 0.7), gold(0.085, 0.27, 0.035), ivory(0.165, 0.16, 0.022), green(0.915, 0.31, 0.04), gold(0.83, 0.17, 0.025),
+          sprig(-0.01, 1.01, 0.22, -32, 4), sprig(1.01, 1.01, 0.22, 212, 9)],
+        content: [
+          [flurry(7, 40, 0, 'FFE3A0', 0.45), sprig(-0.012, 1.012, 0.1, -20, 4)],
+          [flurry(9, 40, 0, 'FFE3A0', 0.45), sprig(-0.012, 1.012, 0.1, -20, 12)],
+        ],
+        thanks: [flurry(13, 80, 0, 'FFE3A0', 0.7), gold(0.1, 0.3, 0.042), green(0.9, 0.3, 0.042), sprig(-0.01, 1.01, 0.24, -30, 6), sprig(1.01, 1.01, 0.24, 210, 2)],
+      },
+    }),
+    winter({
+      id: 'ny-frost', dark: false, cat: 'light', name: { ru: 'Новый год: мороз', ro: 'Anul Nou: ger', en: 'New Year: frost' },
+      bg: { base: ['F6FBFF', 'CFE4F7'], angle: 180, blobs: [[0.86, 0.14, 0.3, 'FFFFFF', 0.9]] },
+      card: { fill: 'FFFFFF', transp: 10, line: 'C4DCF0', lineTransp: 0, shadow: false, radius: 0.14 },
+      c: { title: '12365C', kicker: '2F78C4', footer: '4A6580', cardText: '12365C', cardMuted: '45627F', accent: '2F78C4', accent2: '7FB8E6' },
+      doc: { accent: '2F78C4', band: ['12365C', '2F78C4'], font: 'Onest', paper: 'FFFFFF' },
+      deco: {
+        title: [flurry(17, 70, 10, '6FA6DA', 0.8), ...frostGround, FROST(0.075, 0.93, 0.19), FROST(0.165, 0.94, 0.12), FROST(0.925, 0.91, 0.16), FROST(0.85, 0.95, 0.09)],
+        content: [
+          [flurry(19, 45, 0, '6FA6DA', 0.7), ...frostLow, FROST(0.028, 0.975, 0.075)],
+          [flurry(23, 45, 0, '6FA6DA', 0.7), ...frostLow, FROST(0.972, 0.975, 0.075)],
+        ],
+        thanks: [flurry(29, 70, 10, '6FA6DA', 0.8), ...frostGround, FROST(0.09, 0.93, 0.2), FROST(0.18, 0.95, 0.11), FROST(0.91, 0.93, 0.2), FROST(0.82, 0.95, 0.11)],
+      },
+    }),
+    winter({
+      id: 'ny-lights', name: { ru: 'Новый год: гирлянда', ro: 'Anul Nou: ghirlandă', en: 'New Year: lights' },
+      bg: { base: ['071F19', '14503C'], angle: 170, grain: true, blobs: [[0.5, 0.45, 0.4, '1F7055', 0.6]] },
+      card: { fill: 'FFFFFF', transp: 89, line: 'E9C77B', lineTransp: 55, shadow: false, radius: 0.14 },
+      c: { title: 'FFE7A3', kicker: 'FFD34D', footer: 'B9D3C6', cardText: 'FFFFFF', cardMuted: 'D2E6DC', accent: 'FFD34D', accent2: 'FF7A6B' },
+      doc: { accent: '16493A', band: ['0C2A22', '16493A'], font: 'Onest', paper: 'FFFFFF' },
+      deco: {
+        title: [flurry(31, 45, 0, 'FFE9A8', 0.55), lights(0.015, 0.085, 4), sprig(-0.01, 1.01, 0.22, -30, 7), sprig(1.01, 1.01, 0.22, 210, 3)],
+        content: [
+          [lights(-0.006, 0.022, 6, { size: 0.0075 })],
+          [lights(-0.006, 0.022, 6, { size: 0.0075, shift: 2 })],
+        ],
+        thanks: [flurry(37, 45, 0, 'FFE9A8', 0.55), lights(0.015, 0.085, 4, { shift: 1 }), sprig(-0.01, 1.01, 0.24, -30, 8), sprig(1.01, 1.01, 0.24, 210, 5)],
+      },
+    }),
+  );
+
   // Шрифты на выбор. app — встроены в приложение (есть кириллица), win — стандартные шрифты Windows/Office
   const FONTS = [
     { n: 'Onest', g: 'app' }, { n: 'Unbounded', g: 'app' }, { n: 'Inter', g: 'app' }, { n: 'Montserrat', g: 'app' },

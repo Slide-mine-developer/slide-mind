@@ -837,3 +837,66 @@ dialog.info-dlg::backdrop { background: rgba(8, 12, 24, .55); }
 .topbar { flex-wrap: wrap; row-gap: 8px; }
 .topbar .btn { flex-shrink: 0; white-space: nowrap; }
 .topbar .title-input { flex: 1 1 180px; min-width: 160px; }
+
+/* ---------- Новый год ---------- */
+.snow-canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 800; }
+.snow-i { display: inline-grid; place-items: center; font-size: 17px; line-height: 1; }
+#snowBtn[aria-pressed="true"] { color: var(--brand); }
+.ny-dlg { width: 720px; max-width: 92vw; }
+.ny-dlg .slide { pointer-events: none; }
+
+/* =====================================================================
+   Палитра «Тёплая»: #3E2411 #804012 #DB9F75 #545748 и мягкие кремовые и коричневые тона.
+   Этот блок стоит последним и перекрывает цвета выше.
+   ===================================================================== */
+:root {
+  --bg: #f3ebde;
+  --card: #fbf6ee;
+  --card2: #e9dccb;
+  --text: #3e2411;
+  --muted: #7a5c45;
+  --line: #e2d3bf;
+  --bd: #cdb59b;
+  --brand: #804012;
+  --brand-soft: color-mix(in srgb, var(--brand) 13%, transparent);
+  --glass: rgba(251, 246, 238, .9);
+  --shadow: 0 1px 2px rgba(62, 36, 17, .07), 0 4px 14px rgba(62, 36, 17, .07);
+  --shadow-lg: 0 18px 50px rgba(62, 36, 17, .2);
+  --ok: #545748;
+}
+:root[data-theme="dark"] {
+  --bg: #19191b;
+  --card: #222225;
+  --card2: #2b2b2f;
+  --text: #dcd9d5;
+  --muted: #a19d98;
+  --line: #313135;
+  --bd: #45454a;
+  --brand: #db9f75;
+  --brand-soft: color-mix(in srgb, var(--brand) 16%, transparent);
+  --glass: rgba(34, 34, 37, .92);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 14px rgba(0, 0, 0, .25);
+  --shadow-lg: 0 18px 50px rgba(0, 0, 0, .55);
+  --ok: #db9f75;
+}
+.btn.primary, .btn.accent, .chip.on, .catalog-dlg .chip.on, .chip-slide.on, .sec.selected .sec-num, .w-lang button.active { color: #f7efe4; }
+:root[data-theme="dark"] :is(.btn.primary, .btn.accent, .chip.on, .chip-slide.on, .sec.selected .sec-num, .w-lang button.active, .menu-list button:hover) { color: #2a1d13; }
+:root[data-theme="dark"] .menu-list button:hover { background: var(--brand); }
+.btn.know { color: var(--card); }
+.start:nth-child(n) .i { color: var(--brand); background: var(--brand-soft) !important; }
+:root[data-theme="dark"] .tab.active { background: #804012; color: #f7efe4; }
+.side .brand .logo { box-shadow: 0 2px 8px rgba(42, 29, 19, .25); }
+.proj .del { background: rgba(42, 29, 19, .78); color: #f7efe4; }
+dialog::backdrop, dialog.info-dlg::backdrop { background: rgba(42, 29, 19, .55); }
+.toast { background: rgba(42, 29, 19, .94); color: #f7efe4; }
+.toast.err { background: rgba(255, 59, 48, .94); color: #fff; }
+.p-pres { background: rgba(42, 29, 19, .94); color: #f7efe4; }
+.p-notes { background: rgba(42, 29, 19, .9); color: #f7efe4; }
+.pp-timer { color: #db9f75; }
+.rh-row.warn { background: color-mix(in srgb, #db9f75 30%, transparent); }
+.facts-bar, :root[data-theme="dark"] .facts-bar { background: var(--card2); color: var(--text); border-color: var(--bd); }
+#wStatus.ok { color: var(--brand); }
+.slide.editable .tx.ttl:hover, .slide.editable .tx.muted:hover { outline-color: rgba(128, 64, 18, .7); }
+::selection { background: #db9f75; color: #2a1d13; }
+:root[data-theme="dark"] dialog::backdrop, :root[data-theme="dark"] dialog.info-dlg::backdrop { background: rgba(0, 0, 0, .5); }
+:root[data-theme="dark"] :is(.toast:not(.err), .p-pres, .p-notes) { background: rgba(34, 34, 37, .95); color: #dcd9d5; }

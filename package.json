@@ -1,6 +1,6 @@
 {
   "name": "slide-mind",
-  "version": "5.4.0",
+  "version": "5.5.1",
   "description": "Slide-Mind — конспекты, презентации и карточки с ИИ",
   "main": "main.js",
   "scripts": {
@@ -8,13 +8,15 @@
     "dist": "electron-builder --win nsis",
     "dist:portable": "electron-builder --win portable",
     "dist:store": "electron-builder --win appx",
-    "dist:dir": "electron-builder --win dir"
+    "dist:dir": "electron-builder --win dir",
+    "test": "node --test"
   },
   "dependencies": {
     "docx": "^9.0.0",
     "exceljs": "^4.4.0",
     "pptxgenjs": "^3.12.0",
-    "pdf-parse": "1.1.1"
+    "pdf-parse": "1.1.1",
+    "jszip": "^3.10.1"
   },
   "devDependencies": {
     "electron": "^33.0.0",
