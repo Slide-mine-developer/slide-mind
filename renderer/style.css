@@ -900,3 +900,7 @@ dialog::backdrop, dialog.info-dlg::backdrop { background: rgba(42, 29, 19, .55);
 ::selection { background: #db9f75; color: #2a1d13; }
 :root[data-theme="dark"] dialog::backdrop, :root[data-theme="dark"] dialog.info-dlg::backdrop { background: rgba(0, 0, 0, .5); }
 :root[data-theme="dark"] :is(.toast:not(.err), .p-pres, .p-notes) { background: rgba(34, 34, 37, .95); color: #dcd9d5; }
+
+/* ---------- Новые шаблоны (decks.js): всё оформление текста задаётся в самой фигуре ---------- */
+.slide.v2 .tx.op { display: flex; flex-direction: column; overflow: visible; letter-spacing: 0; white-space: pre-line; overflow-wrap: break-word; }
+.slide.v2 .gl.op { background: none; border: 0; box-shadow: none; }
