@@ -132,30 +132,41 @@ async function askSave(win, opts) {
 // ---------- Ключ ИИ ----------
 const keyFile = (prov) => path.join(app.getPath('userData'), prov === 'pixabay' ? 'api-key-pixabay.bin' : prov === 'pexels' ? 'api-key-pexels.bin' : prov === 'groq' ? 'api-key-groq.bin' : prov === 'openrouter' ? 'api-key-openrouter.bin' : prov === 'custom' ? 'api-key-custom.bin' : 'api-key.bin');
 
-function loadKey(prov = loadSettings().provider) {
+// Асинхронный safeStorage (синхронный убирают в Electron 46). Ключи, сохранённые старыми версиями, он тоже читает
+async function loadKey(prov = loadSettings().provider) {
   try {
-    const buf = fs.readFileSync(keyFile(prov));
-    return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString('utf8');
+    const file = keyFile(prov);
+    const buf = fs.readFileSync(file);
+    if (!(await safeStorage.isAsyncEncryptionAvailable())) return buf.toString('utf8');
+    const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(buf);
+    if (shouldReEncrypt) {
+      try {
+        const data = await safeStorage.encryptStringAsync(result);
+        // пока шифровали, пользователь мог сохранить новый ключ: его не затираем
+        if (fs.readFileSync(file).equals(buf)) writeAtomic(file, data);
+      } catch { /* не критично: старая запись пока читается */ }
+    }
+    return result;
   } catch {
     return null;
   }
 }
 
-function saveKey(key, prov = 'gemini') {
-  const data = safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(key) : Buffer.from(key, 'utf8');
-  fs.writeFileSync(keyFile(prov), data);
+async function saveKey(key, prov = 'gemini') {
+  const data = (await safeStorage.isAsyncEncryptionAvailable()) ? await safeStorage.encryptStringAsync(key) : Buffer.from(key, 'utf8');
+  writeAtomic(keyFile(prov), data);
 }
 
-function aiParams(params) {
+async function aiParams(params) {
   const st = loadSettings();
-  const key = loadKey(st.provider);
+  const key = await loadKey(st.provider);
   if (!key) throw new Error(T('m.noKey'));
   return [key, { ...params, baseUrl: st.customUrl, provider: st.provider, model: st.provider === 'groq' ? st.groqModel : st.provider === 'openrouter' ? st.orModel : st.provider === 'custom' ? st.customModel : st.model, aiLang: st.aiLang, uiLang: st.lang }];
 }
 
-ipcMain.handle('key:has', () => !!loadKey());
-ipcMain.handle('key:hasImg', (_e, prov) => ['pixabay', 'pexels'].includes(prov) && !!loadKey(prov));
-ipcMain.handle('key:save', (_e, key, prov) => { saveKey(String(key).trim(), ['groq', 'openrouter', 'custom', 'pixabay', 'pexels'].includes(prov) ? prov : 'gemini'); return true; });
+ipcMain.handle('key:has', async () => !!(await loadKey()));
+ipcMain.handle('key:hasImg', async (_e, prov) => ['pixabay', 'pexels'].includes(prov) && !!(await loadKey(prov)));
+ipcMain.handle('key:save', async (_e, key, prov) => { await saveKey(String(key).trim(), ['groq', 'openrouter', 'custom', 'pixabay', 'pexels'].includes(prov) ? prov : 'gemini'); return true; });
 // Проверка ключа Gemini: запрос списка моделей (бесплатный, не тратит лимит генерации)
 ipcMain.handle('key:test', async (_e, key) => {
   const k = String(key || '').trim();
@@ -168,19 +179,19 @@ ipcMain.handle('key:test', async (_e, key) => {
   }
 });
 ipcMain.handle('clip:read', async () => (await clipboard.readText()).trim().slice(0, 400));
-ipcMain.handle('ai:generate', (_e, params) => generateWithAI(...aiParams(params)));
-ipcMain.handle('ai:cards', (_e, params) => generateCards(...aiParams(params)));
-ipcMain.handle('ai:rewrite', (_e, params) => rewriteSection(...aiParams(params)));
-ipcMain.handle('ai:quiz', (_e, params) => generateQuiz(...aiParams(params)));
-ipcMain.handle('ai:notes', (_e, params) => generateNotes(...aiParams(params)));
-ipcMain.handle('ai:defense', (_e, params) => generateDefense(...aiParams(params)));
+ipcMain.handle('ai:generate', async (_e, params) => generateWithAI(...(await aiParams(params))));
+ipcMain.handle('ai:cards', async (_e, params) => generateCards(...(await aiParams(params))));
+ipcMain.handle('ai:rewrite', async (_e, params) => rewriteSection(...(await aiParams(params))));
+ipcMain.handle('ai:quiz', async (_e, params) => generateQuiz(...(await aiParams(params))));
+ipcMain.handle('ai:notes', async (_e, params) => generateNotes(...(await aiParams(params))));
+ipcMain.handle('ai:defense', async (_e, params) => generateDefense(...(await aiParams(params))));
 
 // Список моделей «своего» сервиса (OpenAI-совместимый /models)
 ipcMain.handle('ai:models', async (_e, p) => {
   const st = loadSettings();
   const base = String((p && p.url) || st.customUrl || '').replace(/\/+$/, '');
   if (!/^(https:\/\/|http:\/\/localhost)/.test(base)) throw new Error('url');
-  const key = String((p && p.key) || '').trim() || loadKey('custom');
+  const key = String((p && p.key) || '').trim() || (await loadKey('custom'));
   if (!key) throw new Error(T('m.noKey'));
   const r = await net.fetch(base + '/models', { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10000) });
   if (!r.ok) throw new Error(`API ${r.status}`);
@@ -559,9 +570,9 @@ async function toEnglish(q) {
   let out = text, done = false;
   // 1) через ИИ, если ключ есть: понимает имена и контекст; ждём не дольше 8 с
   try {
-    const st = loadSettings(), key = loadKey(st.provider);
+    const st = loadSettings(), key = await loadKey(st.provider);
     if (key) {
-      const [k, p] = aiParams({ text });
+      const [k, p] = await aiParams({ text });
       const q = await Promise.race([translateQuery(k, p), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))]);
       if (q) { out = q; done = true; }
     }
@@ -671,7 +682,7 @@ async function searchWikipedia(q, limit) {
 }
 
 async function searchPixabay(q, limit) {
-  const key = loadKey('pixabay');
+  const key = await loadKey('pixabay');
   if (!key) throw new Error(T('m.imgKey'));
   const j = await jget('https://pixabay.com/api/?' + new URLSearchParams({ key, q, image_type: 'photo', per_page: '12', safesearch: 'true' }));
   return settle(j.hits || [], async (x) => ({
@@ -680,7 +691,7 @@ async function searchPixabay(q, limit) {
 }
 
 async function searchPexels(q, limit) {
-  const key = loadKey('pexels');
+  const key = await loadKey('pexels');
   if (!key) throw new Error(T('m.imgKey'));
   const j = await jget('https://api.pexels.com/v1/search?' + new URLSearchParams({ query: q, per_page: '12' }), { Authorization: key });
   return settle(j.photos || [], async (x) => {
@@ -715,7 +726,7 @@ ipcMain.handle('img:auto', async (_e, list) => {
           const tr = en !== q;
           // Если задан ключ Pexels/Pixabay — берём оттуда (фото заметно лучше), иначе общие источники
           for (const prov of ['pexels', 'pixabay']) {
-            if (found.length || !loadKey(prov)) continue;
+            if (found.length || !(await loadKey(prov))) continue;
             try { found = await SOURCES[prov](en, 6); } catch { found = []; }
           }
           if (!found.length) found = await searchImages(en, 5, tr ? null : must);
