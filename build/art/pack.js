@@ -12,6 +12,8 @@ const BACK = {
   'teal-loud': ['075A52', 0.9, 0.42, 0.58], 'bento-loud': ['15151A', 0.95, 0.44, 0.6], 'flute-loud': ['060B3A', 0.95, 0.46, 0.6],
   'school-loud': ['1D4FB4', 0.9, 0.42, 0.62], 'gazette-cover': ['F8F7F4', 0.96, 0.43, 0.55],
   'retro-cover': ['FDF0D5', 0.85, 0.4, 0.52], 'retro-loud': ['124F4B', 0.92, 0.44, 0.6], 'botanic-loud': ['174D22', 0.6, 0.42, 0.6],
+  'nynight-cover': ['0D1846', 0.5, 0.1, 0.68], 'nynight-loud': ['0D1846', 0.5, 0.3, 0.74], 'nynight-end': ['0D1846', 0.62, 0.22, 0.78],
+  'nyred-cover': ['A01420', 0.6, 0.3, 0.45], 'nyred-end': ['A01420', 0.6, 0.36, 0.48], 'nyfrost-loud': ['1550A6', 0.7, 0.5, 0.66],
 };
 
 app.whenReady().then(() => {

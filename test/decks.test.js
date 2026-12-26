@@ -11,7 +11,7 @@ const lay = ['', 'list', 'numbered', 'stack', 'duo', 'cols2', 'row', 'flow', 'st
 
 test('новые шаблоны: все фигуры в границах слайда, размеры конечны', () => {
   const v2 = D.LIST.filter((d) => d.v2);
-  assert.equal(v2.length, 16);
+  assert.equal(v2.length, 20);
   for (const d of v2) for (const text of ['Термин — пояснение', LONG]) for (const layout of lay) for (const n of [0, 1, 2, 3, 5, 8]) for (const image of [null, img]) {
     const custom = n === 3;
     const s = { heading: n % 2 ? LONG : 'Тема', layout, image, bullets: Array(n).fill(text), stats: n === 1 ? [{ v: '3%', l: 'доля' }] : [] };
@@ -26,7 +26,7 @@ test('у каждого нового шаблона есть все картин
   const dir = path.join(__dirname, '..', 'renderer', 'art'), used = new Set();
   const views = [{ kind: 'title', title: 'Т' }, { kind: 'thanks', thanksText: 'С' }, ...['list', 'row', 'quote', 'compare'].map((layout) => ({ kind: 'section', idx: 0, section: { heading: 'Т', layout, bullets: ['Раз', 'Два', 'Три'].slice(0, { quote: 1, compare: 2 }[layout] || 3) } }))];
   for (const d of D.LIST.filter((x) => x.v2)) for (const v of views) for (const o of D.compose(d, v)) if (o.art) used.add(o.art);
-  assert.equal(used.size, 16 * 5);
+  assert.equal(used.size, 20 * 5);
   for (const n of used) assert.ok(fs.statSync(path.join(dir, `${n}.jpg`)).size > 5000, n);
   assert.equal(fs.readdirSync(dir).length, used.size); // лишнего в установщик не кладём
 });
@@ -47,5 +47,6 @@ test('прежние шаблоны остались для готовых пр�
   assert.ok(D.offered().some((d) => d.id === 'c-x'));
   D.setCustom([]);
   assert.equal(D.fresh('aurora'), 'd-clear');
-  assert.equal(D.fresh('ny-red'), 'ny-red');
+  assert.equal(D.fresh('ny-red'), 'd-nyred'); // новогодний остаётся новогодним
+  assert.equal(D.offered().filter((d) => d.ny).length, 4);
 });

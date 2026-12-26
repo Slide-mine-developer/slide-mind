@@ -17,7 +17,7 @@
   const pal = (bg, ink, mut, acc, on, tint, line) => ({ bg, ink, mut, acc, on, tint, line });
   const U = 'Segoe UI', US = 'Segoe UI Semibold', UB = 'Segoe UI Black', G = 'Georgia', B = 'Bahnschrift';
   const deck = (id, ru, ro, en, dark, k, f, o) => ({
-    id, v2: true, dark, cat: dark ? 'dark' : 'light', name: { ru, ro, en }, kickless: true, hbold: true, art: id.slice(2),
+    id, v2: true, ny: !!o.ny, dark, cat: dark ? 'dark' : 'light', name: { ru, ro, en }, kickless: true, hbold: true, art: id.slice(2),
     bg: { base: [k.bg, k.bg], angle: 180 },
     card: { fill: k.tint, transp: 0, line: k.line, lineTransp: 0, shadow: false, radius: o.r == null ? 0.14 : o.r || 0.02 },
     c: { title: k.ink, kicker: k.acc, footer: k.mut, cardText: k.ink, cardMuted: k.mut, accent: k.acc, accent2: o.acc2 || k.mut },
@@ -91,6 +91,23 @@
     deck('d-retro', 'Ретро', 'Retro', 'Retro', false,
       pal('FDF5E3', '33211A', '6D5343', 'BF4023', 'FFFFFF', 'F8E3BC', 'D8BC90'), pal('17635A', 'FFF6E2', 'E3F1E8', 'FFC44D', '33211A', '24807F', '6FB0AA'), {
         head: 'Trebuchet MS', body: 'Trebuchet MS', r: 0.24, tints: ['F8E3BC', 'D9EEE8', 'FBD9C0', 'FBEBB4'], acc2: 'F2B134', strip: '33211A', cover: { bg: 'F7ECCB', c: '33211A', sub: '9E3118', y: 0.6, h: 2.0, size: 48 },
+      }),
+    // Новогодние
+    deck('d-nynight', 'Новый год: зимняя ночь', 'Anul Nou: noapte de iarnă', 'New Year: winter night', true,
+      pal('0F1C4A', 'FFFFFF', 'BECBEE', 'FFD27A', '0F1C4A', '1B2C66', '405599'), pal('0D1846', 'FFFFFF', 'D3DDF7', 'FFD27A', '0F1C4A', '1B2C66', '405599'), {
+        ny: true, head: US, bold: false, hs: 30, r: 0.18, docAcc: '23407A', band: ['0B1640', '23407A'], tints: ['1B2C66', '24366F', '1B2C66', '24366F'], strip: 'FFFFFF', cover: { c: 'FFFFFF', sub: 'FFE0A3', y: 0.5, h: 2.1, size: 48, w: 5.1, va: 'top' },
+      }),
+    deck('d-nyred', 'Новый год: красный', 'Anul Nou: roșu', 'New Year: red', false,
+      pal('FFF9F2', '3B0A10', '71464A', 'B3141F', 'FFFFFF', 'FCE6DC', 'E3BFB4'), pal('8A0F1A', 'FFFFFF', 'FFE3D6', 'FFD98A', '4A0A10', 'A62230', 'C9626B'), {
+        ny: true, head: G, hs: 28, r: 0.18, tints: ['FCE6DC', 'FBEFD0', 'E3F0E4', 'FCE6DC'], acc2: 'C9962E', skin: 'left', strip: 'FFFFFF', cover: { bg: 'A81622', c: 'FFFFFF', sub: 'FFE7C2', size: 48, w: 3.9 },
+      }),
+    deck('d-nyfrost', 'Новый год: мороз', 'Anul Nou: ger', 'New Year: frost', false,
+      pal('F7FBFF', '0D2F57', '48637F', '1766B8', 'FFFFFF', 'E1EFFB', 'BAD5EC'), pal('1550A6', 'FFFFFF', 'DDEDFC', 'C8F1FF', '0D2F57', '2C6DC2', '7FB0E6'), {
+        ny: true, head: US, bold: false, hs: 30, r: 0.22, tints: ['E1EFFB', 'E4F6F8', 'EAEDFB', 'E1EFFB'], acc2: '6FB6E8', strip: '0D2F57', cover: { bg: 'A9D7F0', c: '0D2F57', sub: '0D3F73', y: 0.5, h: 2.1, size: 48, w: 5.1, va: 'top' },
+      }),
+    deck('d-nylights', 'Новый год: гирлянда', 'Anul Nou: ghirlandă', 'New Year: lights', true,
+      pal('0A2A21', 'FFFFFF', 'B9D3C6', 'FFD35C', '0A2A21', '143D31', '3F6B5B'), pal('0A2A21', 'FFFFFF', 'CFE3D9', 'FFD35C', '0A2A21', '143D31', '3F6B5B'), {
+        ny: true, head: G, hs: 28, r: 0.18, docAcc: '16593F', band: ['0A2A21', '16593F'], tints: ['143D31', '1B4A35', '143D31', '1B4A35'], skin: 'left', strip: 'FFFFFF', cover: { c: 'FFFFFF', sub: 'FFE29A', y: 1.35, h: 2.4, size: 48, w: 4.3 },
       }),
   ];
 
@@ -419,11 +436,11 @@
     return ops;
   }
 
-  for (const d of DS.LIST) if (!d.ny) d.old = true; // прежние шаблоны остаются только для готовых проектов
+  for (const d of DS.LIST) d.old = true; // прежние шаблоны остаются только для готовых проектов
   DS.LIST.unshift(...NEW);
   DS.compose = compose;
   // Что предлагать в списках: прежний шаблон виден, только если он уже выбран
   DS.offered = (cur) => DS.LIST.filter((d) => !d.old || d.id === cur);
-  DS.fresh = (id) => { const d = DS.LIST.find((x) => x.id === id); return !d || d.old ? NEW[0].id : d.id; };
+  DS.fresh = (id) => { const d = DS.LIST.find((x) => x.id === id); return !d ? NEW[0].id : !d.old ? d.id : (d.ny && NEW.find((x) => x.id === 'd-' + id.replace('-', '')) || NEW[0]).id; };
   return DS;
 });

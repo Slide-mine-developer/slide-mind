@@ -131,7 +131,7 @@ function makeTracer() {
     const tiles = []; const ts = 240; for (let y = 0; y < H; y += ts) for (let x = 0; x < W; x += ts) tiles.push([x, y, Math.min(ts, W - x), Math.min(ts, H - y)]);
     const px = new Float32Array(4), t0 = performance.now(); let f = 0, n = 0;
     const spp = v.spp || q.spp;
-    while (f < spp && (performance.now() - t0) / 1000 < q.sec) {
+    while (f < spp && (performance.now() - t0) / 1000 < q.sec * (v.slow || 1)) {
       gl.uniform1i(u('uF'), f + 1);
       for (const t of tiles) { gl.scissor(...t); gl.drawArrays(gl.TRIANGLES, 0, 3); if (++n % q.batch === 0) { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, px); } }
       f++; if (f % 4 === 0) await new Promise((r) => setTimeout(r, 0));

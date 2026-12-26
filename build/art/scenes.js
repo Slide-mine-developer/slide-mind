@@ -380,3 +380,125 @@ M mat(float id,vec3 p,vec3 n){ vec3 c=uV>.5?hx(0x14595A):hx(0xF6DDB0); if(id>1.5
   loud: { size: WIDE, cp: [5, 2.8, 9.5], ct: [0.5, 1.3, 0], sh: [1.18, -0.05], fov: 28, v: 1 },
   end: { size: WIDE, cp: [-5.5, 4.0, 10.5], ct: [0.4, 1.2, 0], sh: [1.0, -0.05], fov: 28 },
 } };
+
+// ---------- Новогодние сцены: общие предметы ----------
+const NY = `
+#define UU(v) { vec2 z_=v; if(z_.x<r.x) r=z_; }
+float firD(vec3 p,float h,float R){ float rho=length(p.xz),a=atan(p.z,p.x),d=1e9; for(int i=0;i<5;i++){ float f=float(i); float base=h*(.12+.17*f),top=min(base+h*(.42-.03*f),h*1.02),rad=R*(1.-.17*f); float rr=rho*(1.+.08*cos(a*(11.-f)+f*2.)); vec2 n=normalize(vec2(top-base,rad)); d=min(d,max(dot(vec2(rr,p.y-top),n),base+(rad-rho)*.28-p.y)); } return d-.012; }
+float starD(vec3 p,float R,float ri,float th){ float k=1.2566371,a=atan(p.x,p.y); a=abs(mod(a+k*.5,k)-k*.5); vec2 q=length(p.xy)*vec2(cos(a),sin(a)),e=ri*vec2(.809,.5878)-vec2(R,0.); vec2 n=normalize(vec2(e.y,-e.x)); return (dot(q-vec2(R,0.),n)+abs(p.z)*th)/sqrt(1.+th*th)-.012; }
+vec2 gift(vec3 p,vec3 b,float ib,float ir){ float bd=length(p)-length(b)*1.5; if(bd>.6) return vec2(bd,ib); vec2 r=vec2(sdBox(p,b,.025),ib); U(sdBox(p-vec3(0,b.y-.09,0),vec3(b.x+.035,.11,b.z+.035),.025),ib) float w=b.x*.17; U(sdBox(p-vec3(0,.012,0),vec3(w,b.y+.02,b.z+.048),.012),ir) U(sdBox(p-vec3(0,.012,0),vec3(b.x+.048,b.y+.02,w),.012),ir)
+  float s=b.x*1.5; vec3 q=(p-vec3(0,b.y+.03,0))/s; q.xz*=rot(.5); q.x=abs(q.x); vec3 k=q-vec3(.17,.13,0.); k.xy*=rot(.55); k.x*=.72; U(ext(abs(length(k.xy)-.13)-.02,k.z,.1,.01)*s*.8,ir) U(sdBox(q-vec3(0,.05,0),vec3(.06,.05,.09),.03)*s,ir) return r; }
+vec2 bauble(vec3 p,float R,float id,float ic){ vec2 r=vec2(length(p)-R,id); U(sdCyl(p-vec3(0,R+.015,0),R*.2,R*.12,.008),ic) U(sdTor((p-vec3(0,R*1.27,0)).xzy,R*.1,R*.022),ic) return r; }
+float flake(vec3 p,float R,float w){ float a=atan(p.y,p.x),k=1.0471976; a=mod(a+k*.5,k)-k*.5; vec3 q=vec3(length(p.xy)*vec2(cos(a),abs(sin(a))),p.z); float d=sdCap(q,vec3(0),vec3(R,0,0),w); d=smin(d,sdCap(q,vec3(R*.42,0,0),vec3(R*.62,R*.2,0),w*.85),w*.6); d=smin(d,sdCap(q,vec3(R*.66,0,0),vec3(R*.9,R*.24,0),w*.8),w*.6); d=smin(d,sdCap(q,vec3(R*.24,0,0),vec3(R*.24*.75,R*.24*.433,0),w*.8),w*.6); return smin(d,length(q-vec3(R,0,0))-w*1.5,w); }
+float snowfall(vec3 p,float s,float R){ vec3 i=floor(p/s),q=p-(i+.5)*s; vec3 o=(vec3(h31(i),h31(i+7.),h31(i+13.))-.5)*s*.5; float wall=s*.5-max(abs(q.x),max(abs(q.y),abs(q.z))); return min(length(q-o)-R*(.5+h31(i+23.)),wall+s*.22-R); }
+`;
+
+// ---------- Новый год, зимняя ночь: деревня под снегом ----------
+S.nynight = { glsl: NY + `
+#define SUN vec3(-.55,.75,.6)
+#define SUNR .05
+#define SUNC vec3(.42,.56,1.)
+#define STP .72
+#define STEPS 240
+#define BNC 5
+#define FOG
+vec3 env(vec3 d){ float k=clamp(d.y,0.,1.); vec3 c=mix(hx(0x31509C),hx(0x070F30),smoothstep(0.,.36,k))*.8; float w=d.x*3.+1.6*vn2(vec2(d.x*2.5,1.)); float au=exp(-pow((d.y-.2-.06*sin(w*1.4)-.03*sin(w*3.1))*11.,2.)); c+=mix(hx(0x1FB79A),hx(0x6A5BE0),smoothstep(.12,.32,d.y))*au*(.35+.6*vn2(vec2(w*4.,d.y*2.)))*.8; vec3 q=d*95.,i=floor(q); float h=h31(i); if(h>.982&&d.y>.04){ vec3 o=vec3(h31(i+3.),h31(i+7.),h31(i+11.))*.6+.2; c+=vec3(.9,.95,1.)*smoothstep(.2,.0,length(q-i-o))*(.4+2.5*pow(h31(i+19.),3.)); } return c; }
+float fog(vec3 o,vec3 d,float t,out vec3 c){ c=hx(0x3A5CA8); if(t>59.) return 0.; return 1.-exp(-max(t-9.,0.)*.03); }
+float H(vec2 p){ return .16*sin(p.x*.8+1.)*cos(p.y*.55)+.08*sin(p.x*1.7+p.y*1.1)+1.1*smoothstep(-3.5,-12.,p.y)*(1.+.5*sin(p.x*.5+2.)); }
+vec2 house(vec3 p,float s){ p/=s; float bd=length(p-vec3(0,.6,0))-1.35; if(bd>.5) return vec2(bd*s,2.); vec2 r=vec2(sdBox(p-vec3(0,.4,0),vec3(.62,.5,.5),.02),2.); vec2 g=vec2(abs(p.x),p.y-1.5); float rf=dot(g,normalize(vec2(1.,1.))); U(max(max(rf+.02,-(p.y-.7)),abs(p.z)-.5),2.) float sn=max(max(rf-.07,-(rf+.045)),max(abs(p.z)-.64,-(p.y-.66))); U(sn-.035,3.) U(sdBox(p-vec3(.32,1.42,-.15),vec3(.1,.28,.1),.01),4.) U(sdBox(p-vec3(.32,1.73,-.15),vec3(.13,.05,.13),.04),3.)
+  { vec3 q=p; q.x=abs(q.x)-.33; U(sdBox(q-vec3(0,.5,.5),vec3(.13,.16,.015),.004),5.) U(sdBox(q-vec3(0,.5,.515),vec3(.012,.17,.015),.003),4.) U(sdBox(q-vec3(0,.5,.515),vec3(.14,.012,.015),.003),4.) U(sdBox(q-vec3(0,.32,.53),vec3(.17,.025,.05),.015),3.) } U(sdBox(p-vec3(0,.3,.5),vec3(.11,.3,.02),.005),4.) U(max(length(p.xy-vec2(0,1.05))-.11,abs(p.z-.5)-.015),5.)
+  { vec3 q=p; q.z=abs(q.z+.02)-.22; U(sdBox(vec3(abs(q.x)-.62,q.y-.5,q.z),vec3(.015,.15,.11),.004),5.) } r.x*=s; return r; }
+#define FIR(x,z,h) { vec3 q=p-vec3(x,H(vec2(x,z))-.08,z); float b_=length(q-vec3(0,h*.5,0))-h*.66; if(b_>.5) { U(b_,6.) } else { U(firD(q,h,h*.36)*.8,6.) U(sdCyl(q,h*.045,h*.2,.01),4.) } }
+vec2 map(vec3 p){ vec2 r=vec2((p.y-H(p.xz))*.85,1.);
+  { vec3 q=p-vec3(.35,H(vec2(.35,-.9)),-.9); q.xz*=rot(-.3); UU(house(q,1.25)) q=p-vec3(2.75,H(vec2(2.75,-2.6)),-2.6); q.xz*=rot(.35); UU(house(q,1.1)) q=p-vec3(-1.95,H(vec2(-1.95,-3.4)),-3.4); q.xz*=rot(-.5); UU(house(q,1.)) }
+  FIR(1.95,-.35,1.9) FIR(-1.15,-1.2,2.3) FIR(3.6,-.7,2.5) FIR(-2.7,-.9,1.5) FIR(1.35,-3.6,3.) FIR(-.4,-4.6,2.7) FIR(4.3,-4.2,3.4) FIR(-3.4,-4.8,3.1)
+  { vec3 q=p-vec3(-.95,H(vec2(-.95,1.15)),1.15); q.xz*=rot(-.25); float b_=length(q-vec3(0,.6,0))-1.; if(b_>.4){ U(b_,3.) } else { U(smin(length(q-vec3(0,.27,0))-.34,length(q-vec3(0,.72,0))-.24,.05),3.) U(length(q-vec3(0,1.05,0))-.175,3.) U(sdTor(q-vec3(0,.89,0),.165,.045),7.) U(sdCap(q,vec3(.12,.86,.14),vec3(.17,.62,.23),.04),7.) U(sdCap(q,vec3(0,1.05,.15),vec3(0,1.03,.36),.024),8.) vec3 e=q; e.x=abs(e.x); U(length(e-vec3(.06,1.1,.155))-.02,4.) U(length(q-vec3(0,.8,.225))-.022,4.) U(length(q-vec3(0,.68,.235))-.022,4.) U(sdCyl(q-vec3(0,1.2,0),.2,.015,.01),4.) U(sdCyl(q-vec3(0,1.32,0),.13,.12,.015),4.) U(sdCyl(q-vec3(0,1.25,0),.135,.025,.01),7.) U(sdCap(q,vec3(.2,.76,0),vec3(.52,.98,.05),.014),4.) U(sdCap(q,vec3(-.2,.76,0),vec3(-.52,.92,.08),.014),4.) } }
+  U(length(p-vec3(4.6,7.2,-17.))-1.25,9.) if(!gSh&&p.z>-7.&&p.z<4.5) U(snowfall(p,1.25,.019),10.) return r; }
+M mat(float id,vec3 p,vec3 n){ if(id<1.5||(id>2.5&&id<3.5)) return M(vec3(.86,.9,.97),.7,0.,.15,0.,vec3(0),vec3(0)); if(id<2.5) return M(hx(0x8A4B33)*(.8+.25*sin(p.y*60.)),.7,0.,.1,0.,vec3(0),vec3(0)); if(id<4.5) return plastic(hx(0x2A1C1C),.5); if(id<5.5){ M m=mk(vec3(.5)); m.emit=hx(0xFFB44A)*4.5; return m; } if(id<6.5){ float s=smoothstep(.44,.52,fbm3(p*vec3(3.2,4.5,3.2)+3.)+.35*(n.y-.28)); return M(mix(hx(0x1F6A54),vec3(.86,.9,.97),s),.7,0.,.15,0.,vec3(0),vec3(0)); } if(id<7.5) return plastic(hx(0xD8342F),.5); if(id<8.5) return plastic(hx(0xF08A2C),.4); if(id<9.5){ M m=mk(vec3(.5)); m.emit=vec3(1.05,.98,.8)*mix(.55,1.1,smoothstep(.35,.62,fbm3(p*1.5+4.))); return m; } M m=mk(vec3(.95)); m.emit=vec3(.35,.4,.5); return m; }
+`, all: { fov: 30, vig: 0.3, bl: 0.4, sat: 1.05, ex: 1.25 }, views: {
+  cover: { size: WIDE, cp: [-1.2, 1.9, 11], ct: [0.6, 1.35, -1], sh: [0.72, -0.22], fov: 30, sc: ['0B1640', 0.8, 0.12, 0.6] },
+  panel: { size: TALL, cp: [-2.2, 1.7, 8], ct: [0.35, 1.85, -1], fov: 42 },
+  strip: { size: STRIP, cp: [-1, 1.7, 11], ct: [0.6, 1.15, -1], sh: [3, 0], fov: 12, sc: ['0F1D4E', 0.94, 0.36, 0.7] },
+  loud: { size: WIDE, cp: [2.6, 1.5, 9], ct: [0.4, 1.5, -1], sh: [0.9, -0.25], fov: 36, sc: ['0B1640', 0.85, 0.3, 0.75] },
+  end: { size: WIDE, cp: [-4.2, 2.8, 10], ct: [0.4, 1.3, -1], sh: [0.72, -0.15], fov: 33, sc: ['0B1640', 0.8, 0.12, 0.6] },
+} };
+
+// ---------- Новый год, красный: подарки, шары и золотые ёлки ----------
+S.nyred = { glsl: NY + `
+#define SUN vec3(-.6,.85,.55)
+#define SUNR .06
+#define SUNC vec3(1.9,1.75,1.55)
+#define STP .75
+#define STEPS 220
+vec3 env(vec3 d){ vec3 c=mix(hx(0x8E1420),hx(0xFFC9B0),smoothstep(-.2,.9,d.y))*.7; c+=vec3(2.8,2.6,2.3)*smoothstep(.86,.95,dot(d,normalize(vec3(-.35,.75,.55)))); c+=vec3(1.5,1.3,1.1)*smoothstep(.1,.03,abs(d.x-.75))*smoothstep(-.1,.2,d.y)*step(0.,d.z); return c; }
+vec2 cane(vec3 p){ float d=sdCap(p,vec3(0),vec3(0,1.25,0),.085); vec3 q=p-vec3(.26,1.25,0); float t=max(sdTor(q.xzy,.26,.085),-q.y); return vec2(min(d,min(t,length(p-vec3(.52,1.22,0))-.085)),7.); }
+vec2 map(vec3 p){ vec2 r=vec2(1e9,0.); U(smin(p.y,p.z+3.4,1.8),1.)
+  { vec3 q=p-vec3(.45,.72,-.55); q.xz*=rot(.32); UU(gift(q,vec3(.8,.72,.8),3.,4.)) q=p-vec3(.5,1.87,-.55); q.xz*=rot(-.25); UU(gift(q,vec3(.5,.4,.5),2.,3.)) q=p-vec3(-1.05,.42,.35); q.xz*=rot(-.4); UU(gift(q,vec3(.48,.42,.48),5.,4.)) q=p-vec3(1.95,.36,.55); q.xz*=rot(.55); UU(gift(q,vec3(.42,.36,.42),4.,2.)) }
+  { vec3 q=p-vec3(2.6,.0,-1.35); float a=atan(q.z,q.x); U(max(dot(vec2(length(q.xz)*(1.+.035*cos(a*22.)),q.y-2.9),normalize(vec2(2.9,.72))),-q.y)*.85,4.) U(starD(q-vec3(0,3.12,0),.3,.13,1.4),4.) q=p-vec3(-1.95,.0,-1.3); a=atan(q.z,q.x); U(max(dot(vec2(length(q.xz)*(1.+.035*cos(a*20.)),q.y-2.15),normalize(vec2(2.15,.6))),-q.y)*.85,3.) U(starD(q-vec3(0,2.33,0),.24,.1,1.4),4.) }
+  UU(bauble(p-vec3(.55,.36,1.25),.36,6.,4.)) { vec3 q=p-vec3(-.2,.24,1.45); q.xy*=rot(.9); UU(bauble(q,.24,4.,4.)) q=p-vec3(1.25,.2,1.6); q.xy*=rot(-1.1); UU(bauble(q,.2,3.,4.)) q=p-vec3(-1.95,.3,1.05); q.xy*=rot(.7); UU(bauble(q,.3,6.,4.)) q=p-vec3(2.85,.27,.95); q.xy*=rot(-.8); UU(bauble(q,.27,5.,4.)) }
+  { vec3 q=p-vec3(1.72,.02,-.35); q.xy*=rot(-.2); q.xz*=rot(.3); UU(cane(q)) }
+  UU(bauble(p-vec3(-.75,2.75,-.2),.34,6.,4.)) U(sdCap(p,vec3(-.75,3.2,-.2),vec3(-.75,9.,-.2),.008),4.) UU(bauble(p-vec3(1.6,3.15,.1),.27,4.,4.)) U(sdCap(p,vec3(1.6,3.5,.1),vec3(1.6,9.,.1),.008),4.) UU(bauble(p-vec3(-1.6,3.45,-.8),.2,3.,4.)) U(sdCap(p,vec3(-1.6,3.7,-.8),vec3(-1.6,9.,-.8),.008),4.) UU(bauble(p-vec3(3.35,2.6,-.2),.3,6.,4.)) U(sdCap(p,vec3(3.35,3.,-.2),vec3(3.35,9.,-.2),.008),4.)
+  for(int i=0;i<9;i++){ float f=float(i); vec2 c=vec2(-2.4+f*.68,1.75+.55*sin(f*2.6)); U(length(p-vec3(c.x,.05,c.y))-.05-.02*sin(f*4.),4.) } return r; }
+M mat(float id,vec3 p,vec3 n){ if(id<1.5) return plastic(uV>.5?hx(0x6E0C18):hx(0x98141F),.6); if(id<2.5) return plastic(hx(0xC01F2C),.2); if(id<3.5) return plastic(hx(0xE9DAC6),.25); if(id<4.5) return metal(hx(0xF3C468),.16); if(id<5.5) return plastic(hx(0x176B4C),.22); if(id<6.5) return metal(hx(0xD9202E),.07); float s=smoothstep(.46,.54,abs(fract(p.y*2.5+p.x*1.5+p.z*.8)-.5)*2.); return plastic(mix(hx(0xFBF6EC),hx(0xCF1F2C),s),.12); }
+`, all: { fov: 26, vig: 0.35, bl: 0.08, sat: 0.96, ex: 0.82, slow: 2, dn: 0.028 }, views: {
+  cover: { size: WIDE, cp: [-2.2, 2.5, 12], ct: [0.5, 1.6, 0], sh: [0.76, -0.06], fov: 27 },
+  panel: { size: TALL, cp: [2.6, 2.5, 9.5], ct: [0.6, 1.6, 0], fov: 32 },
+  strip: { size: STRIP, cp: [-1.5, 2.2, 11], ct: [0.5, 1.45, 0], sh: [3.1, 0], fov: 13 },
+  loud: { size: WIDE, cp: [4.2, 2.3, 9.5], ct: [0.5, 1.6, 0], sh: [1.08, -0.05], fov: 31, v: 1 },
+  end: { size: WIDE, cp: [-4.8, 4.2, 9.5], ct: [0.5, 1.4, 0], sh: [0.92, -0.05], fov: 30 },
+} };
+
+// ---------- Новый год, мороз: ледяная снежинка и заснеженные ели ----------
+S.nyfrost = { glsl: NY + `
+#define SUN vec3(-.6,.7,.55)
+#define SUNR .05
+#define SUNC vec3(1.55,1.5,1.4)
+#define STP .72
+#define STEPS 240
+#define BNC 8
+vec3 env(vec3 d){ vec3 c=mix(hx(0xBBD9F2),hx(0x6FA8DE),smoothstep(-.1,.75,d.y))*.8; c+=vec3(2.2)*smoothstep(.86,.95,dot(d,normalize(vec3(-.4,.7,.55)))); c+=vec3(1.1,1.2,1.35)*smoothstep(.12,.03,abs(d.x-.7))*step(0.,d.z); return c; }
+float H(vec2 p){ return .12*sin(p.x*.9+.6)*cos(p.y*.7)+.05*sin(p.x*2.1+p.y*1.3); }
+#define FIR(x,z,h) { vec3 q=p-vec3(x,H(vec2(x,z))-.05,z); float b_=length(q-vec3(0,h*.5,0))-h*.66; if(b_>.5) { U(b_,2.) } else { U(firD(q,h,h*.36)*.8,2.) } }
+vec2 map(vec3 p){ vec2 r=vec2(1e9,0.); U(smin(p.y-H(p.xz),p.z+4.2,2.4)*.9,1.)
+  { vec3 q=p-vec3(.55,1.95,-.35); q.xz*=rot(-.28); q.xy*=rot(.2); float b_=length(q)-2.; if(b_>.4){ U(b_,3.) } else U(flake(q,1.62,.095)*.9,3.) }
+  { vec3 q=p-vec3(-1.6,3.05,-.9); q.xz*=rot(.35); U(flake(q,.55,.036)*.9,4.) q=p-vec3(2.95,3.15,-.7); q.xz*=rot(-.4); q.xy*=rot(.3); U(flake(q,.62,.04)*.9,5.) q=p-vec3(-2.35,1.55,.1); q.xz*=rot(.5); U(flake(q,.36,.026)*.9,4.) }
+  FIR(2.75,-.9,2.4) FIR(-1.75,-1.35,2.1) FIR(3.7,-2.,3.) FIR(-2.9,-2.2,2.7) FIR(1.7,-2.4,2.9)
+  { vec3 q=p-vec3(-1.05,.3,.95); q.xz*=rot(.5); if(!gSh) U(sdBox(q,vec3(.3),.05),6.) q=p-vec3(-1.6,.2,1.35); q.xz*=rot(-.3); if(!gSh) U(sdBox(q,vec3(.2),.04),6.) q=p-vec3(-1.02,.78,.95); q.xz*=rot(-.2); if(!gSh) U(sdBox(q,vec3(.18),.04),6.) }
+  UU(bauble(p-vec3(1.75,.4,.95),.38,5.,4.)) { vec3 q=p-vec3(1.05,.24,1.35); q.xy*=rot(1.); UU(bauble(q,.23,4.,4.)) q=p-vec3(2.6,.26,.95); q.xy*=rot(-.9); UU(bauble(q,.24,7.,4.)) } U(length(p-vec3(.1,.13,1.55))-.13,5.) U(length(p-vec3(-.35,.09,1.8))-.09,4.)
+  if(!gSh&&p.z>-3.&&p.z<4.) U(snowfall(p+vec3(.3,.1,.2),1.,.02),8.) return r; }
+M mat(float id,vec3 p,vec3 n){ if(id<1.5) { float w=smoothstep(.25,1.5,p.y+.35*(p.z+3.)*step(p.z,-2.)); return M(mix(uV>.5?hx(0x5C9AD8):hx(0xDDEBF8),uV>.5?hx(0x1C5AA6):hx(0x7FB4E2),w),.7,0.,.2,0.,vec3(0),vec3(0)); } if(id<2.5){ float s=smoothstep(.44,.52,fbm3(p*vec3(3.2,4.5,3.2)+3.)+.35*(n.y-.28)); return M(mix(hx(0x3C7FB8),vec3(.9,.94,.98),s),.6,0.,.2,0.,vec3(0),vec3(0)); } if(id<3.5) return glass(vec3(3.4,1.1,.2),0.); if(id<4.5) return metal(vec3(.88,.92,.97),.1); if(id<5.5) return metal(hx(0x3F8FE0),.08); if(id<6.5) return glass(vec3(1.1,.35,.08),.02); if(id<7.5) return plastic(vec3(.93,.95,.98),.12); return mk(vec3(.95)); }
+`, all: { fov: 27, vig: 0.15, bl: 0.05, sat: 1.05, ex: 0.78, slow: 3, dn: 0.028 }, views: {
+  cover: { size: WIDE, cp: [-1.6, 2.1, 12], ct: [0.5, 1.75, 0], sh: [0.72, -0.04], fov: 27 },
+  panel: { size: TALL, cp: [-2.4, 2.1, 9.5], ct: [0.5, 1.75, 0], fov: 32 },
+  strip: { size: STRIP, cp: [-1, 2.1, 11], ct: [0.5, 1.9, 0], sh: [3.1, 0], fov: 13 },
+  loud: { size: WIDE, cp: [3.4, 2.0, 10], ct: [0.5, 1.75, 0], sh: [0.95, -0.04], fov: 31, v: 1, sc: ['1550A6', 0.92, 0.35, 0.78] },
+  end: { size: WIDE, cp: [-4.2, 3.4, 10.5], ct: [0.4, 1.6, 0], sh: [0.86, -0.04], fov: 29 },
+} };
+
+// ---------- Новый год, гирлянда: ёлка в огнях ----------
+S.nylights = { glsl: NY + `
+#define SUN vec3(-.6,.8,.6)
+#define SUNR .08
+#define SUNC vec3(.75,.68,.5)
+#define STP .7
+#define STEPS 260
+#define BNC 5
+#define FOG
+vec3 pick(float h){ return h<.3?hx(0xFFC04A):(h<.52?hx(0xFF5A48):(h<.74?hx(0x58D98C):(h<.88?hx(0x5AA8FF):hx(0xFFE9B0)))); }
+vec3 env(vec3 d){ vec3 c=mix(hx(0x0B3226),hx(0x061A15),smoothstep(-.1,.7,d.y)); c+=vec3(1.5,1.3,1.)*smoothstep(.86,.95,dot(d,normalize(vec3(-.4,.7,.6)))); if(d.z<-.2){ vec2 u=d.xy/-d.z; for(int k=0;k<3;k++){ float s=.085+.035*float(k); vec2 g=u/s+float(k)*7.3,i=floor(g); float h=h21(i+float(k)*31.); if(h>.5){ vec2 o=h22(i+3.)*.4+.3; float R=.17+.12*h21(i+9.),l=length(g-i-o); c+=pick(h21(i+17.))*(.35+.65*h21(i+5.))*smoothstep(R,R*.86,l)*(.55+.45*smoothstep(R*.5,R,l))*smoothstep(-.02,.1,u.y)*.75; } } } return c; }
+float fog(vec3 o,vec3 d,float t,out vec3 c){ c=hx(0x0B3226); if(t>59.) return 0.; return 1.-exp(-max(t-13.,0.)*.09); }
+vec2 bulbs(vec3 q,float h,float R){ vec2 r=vec2(1e9,10.); float rho=length(q.xz),a=atan(q.z,q.x); for(int i=0;i<5;i++){ float f=float(i); float y=h*(.135+.17*f),rad=R*(1.-.17*f)*.97,n=max(4.,floor(13.-2.3*f)),k=6.2831853/n,ph=f*.7,c=floor((a+ph)/k+.5),b=a+ph-c*k; float up=.05*cos(c*2.4); vec3 e=vec3(rho*cos(b)-rad,q.y-y-up,rho*sin(b)); float hh=h21(vec2(mod(c+n*4.,n),f+2.)); float d=length(e*vec3(1.,.82,1.))-.068; if(mod(c+f+40.,3.)<.5) { U(length(e-vec3(-.01,-.05,0.))-.125,hh<.5?7.:8.) } else U(d*.85,10.+hh) } return r; }
+vec2 map(vec3 p){ vec2 r=vec2(p.y,1.); vec3 t=p-vec3(.7,0.,-.6);
+  { float b_=length(t-vec3(0,1.9,0))-2.5; if(b_>.5){ U(b_,2.) } else { float a=atan(t.z,t.x); U((firD(t,3.7,1.45)+.016*sin(a*64.+9.*vn3(t*3.5)+t.y*5.)+.03*(vn3(t*11.)-.5))*.75,2.) U(sdCyl(t,.16,.5,.02),3.) UU(bulbs(t,3.7,1.45)) U(starD(t-vec3(0,3.98,0),.38,.16,1.3),6.) } }
+  { vec3 q=p-vec3(-.75,.4,.75); q.xz*=rot(-.35); UU(gift(q,vec3(.46,.4,.46),4.,5.)) q=p-vec3(1.95,.34,.75); q.xz*=rot(.45); UU(gift(q,vec3(.42,.34,.42),9.,5.)) q=p-vec3(.35,.26,1.25); q.xz*=rot(.2); UU(gift(q,vec3(.32,.26,.32),5.,4.)) }
+  { vec3 q=p-vec3(-1.6,.24,1.15); q.xy*=rot(.9); UU(bauble(q,.24,7.,5.)) q=p-vec3(1.15,.2,1.6); q.xy*=rot(-.9); UU(bauble(q,.2,8.,5.)) q=p-vec3(2.85,.27,.6); q.xy*=rot(-.6); UU(bauble(q,.27,7.,5.)) }
+  for(int j=0;j<2;j++){ float f=float(j); vec3 q=p-vec3(f*1.3,4.15-.35*f+0.,1.1-2.6*f); float s=3.4,x=mod(q.x+s*.5,s)-s*.5,y=.32*x*x/(s*s*.25)-.0; float w=length(vec2(q.y-y,q.z))*.85-.014; U(w,3.) float g=.42,c=floor(q.x/g+.5); float xb=c*g,xm=mod(xb+s*.5,s)-s*.5; vec3 e=q-vec3(xb,.32*xm*xm/(s*s*.25)-.12,0.); U((length(e*vec3(1.,.72,1.))-.075)*.8,10.+h21(vec2(c,f+5.))) U(sdCyl(e-vec3(0,.1,0),.03,.035,.005),3.) }
+  return r; }
+M mat(float id,vec3 p,vec3 n){ if(id<1.5) return plastic(hx(0x0F3A2C),.28); if(id<2.5) return M(hx(0x1C6B47)*(.65+.7*vn3(p*9.)),.6,0.,.25,0.,vec3(0),vec3(0)); if(id<3.5) return plastic(hx(0x16261E),.5); if(id<4.5) return plastic(hx(0xB9232C),.2); if(id<5.5) return metal(hx(0xF2C56A),.16); if(id<6.5){ M m=metal(hx(0xFFD27A),.2); m.emit=hx(0xFFB63A)*1.1; return m; } if(id<7.5) return metal(hx(0xF0BC5A),.07); if(id<8.5) return metal(hx(0xD3252E),.07); if(id<9.5) return plastic(hx(0xF6EEDC),.25); M m=mk(vec3(.5)); float f=.45+.55*max(0.,dot(n,normalize(uCp-p))); m.emit=pick(id-10.)*4.2*f; return m; }
+`, all: { fov: 27, vig: 0.3, bl: 0.5, sat: 1.05, ex: 1.2 }, views: {
+  cover: { size: WIDE, cp: [-1.2, 1.9, 12], ct: [0.7, 2.1, 0], sh: [0.82, 0], fov: 26, sc: ['0A2A21', 0.88, 0.2, 0.62] },
+  panel: { size: TALL, cp: [-1.8, 1.8, 9.5], ct: [0.7, 2.1, 0], fov: 34 },
+  strip: { size: STRIP, cp: [-1, 2.4, 11], ct: [0.7, 3.25, 0], sh: [3, 0], fov: 15, sc: ['0A2A21', 0.95, 0.38, 0.7] },
+  loud: { size: WIDE, cp: [2.6, 1.6, 9.5], ct: [0.7, 2.1, 0], sh: [1.0, 0], fov: 32, sc: ['0A2A21', 0.9, 0.35, 0.78] },
+  end: { size: WIDE, cp: [-4.2, 3.2, 10.5], ct: [0.6, 1.9, 0], sh: [0.84, 0], fov: 30, sc: ['0A2A21', 0.88, 0.2, 0.62] },
+} };
