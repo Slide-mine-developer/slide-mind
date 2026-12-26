@@ -1,6 +1,6 @@
 {
   "name": "slide-mind",
-  "version": "5.5.2",
+  "version": "5.6.0",
   "description": "Slide-Mind — конспекты, презентации и карточки с ИИ",
   "main": "main.js",
   "scripts": {
