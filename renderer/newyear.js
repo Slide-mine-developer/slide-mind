@@ -164,7 +164,7 @@
       const b = slide.getBoundingClientRect();
       await window.api.pngShot({ rect: { x: b.x, y: b.y, width: b.width, height: b.height }, index: 1 });
       toast(t('toast.exported') + dir);
-    } catch (e) { toast(t('toast.saveFail') + cleanErr(e), true); }
+    } catch (e) { fail(e, t('toast.saveFail')); }
     finally { stage?.remove(); document.documentElement.style.overflow = ''; }
   }
 

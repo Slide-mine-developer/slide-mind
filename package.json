@@ -35,6 +35,8 @@
     "files": [
       "main.js",
       "preload.js",
+      "glass.js",
+      "glass-preload.js",
       "generators.js",
       "ai.js",
       "features.js",

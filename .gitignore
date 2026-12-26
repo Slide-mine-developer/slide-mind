@@ -1,5 +1,6 @@
 node_modules/
 dist/
+build/setup-ui/SetupUI.exe
 *.zip
 *.log
 .DS_Store

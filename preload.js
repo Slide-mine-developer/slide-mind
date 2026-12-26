@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld('api', {
   listModels: call('ai:models'),
   copyDiag: call('app:diag'),
   installUpdate: call('update:install'),
+  showError: call('ui:error'),
   defense: call('ai:defense'),
   saveText: call('file:saveText'),
   backupExport: call('backup:export'), backupImport: call('backup:import'),
