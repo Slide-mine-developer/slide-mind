@@ -57,6 +57,7 @@
         <button class="start" data-new="notes"><svg class="i"><use href="#i-notes"/></svg><span class="st-name" data-i18n="tile.notes"></span><span class="st-sub" data-i18n="tile.notes.sub"></span></button>
         <button class="start" data-new="slides"><svg class="i"><use href="#i-slides"/></svg><span class="st-name" data-i18n="tile.slides"></span><span class="st-sub" data-i18n="tile.slides.sub"></span></button>
         <button class="start" data-new="cards"><svg class="i"><use href="#i-cards"/></svg><span class="st-name" data-i18n="tile.cards"></span><span class="st-sub" data-i18n="tile.cards.sub"></span></button>
+        <button class="start" id="examNew" type="button"><svg class="i"><use href="#i-check"/></svg><span class="st-name" data-i18n="tile.exam"></span><span class="st-sub" data-i18n="tile.exam.sub"></span></button>
       </div>
 
       <div id="nyBlock" class="hidden">
@@ -111,6 +112,7 @@
           <button type="button" data-act="sources" data-i18n="src.add"></button>
         </div>
       </details>
+      <button id="asstBtn" class="btn accent" type="button"><svg class="i"><use href="#i-spark"/></svg><span data-i18n="as.btn"></span></button>
       <details id="exportMenu" class="menu">
         <summary class="btn primary"><svg class="i"><use href="#i-download"/></svg><span data-i18n="ed.download"></span></summary>
         <div class="menu-list">
@@ -133,9 +135,13 @@
     </div>
 
     <div class="tabs">
+      <button id="examTab" class="tab hidden" data-tab="exam"><span data-i18n="xm.tab"></span></button>
       <button class="tab" data-tab="material"><span data-i18n="ed.tabMaterial"></span></button>
       <button class="tab" data-tab="cards"><span data-i18n="ed.tabCards"></span> <span id="cardBadge" class="badge">0</span></button>
     </div>
+
+    <!-- Вкладка «Экзамен» (examview.js) -->
+    <div id="panel-exam" class="panel xm hidden"></div>
 
     <!-- Вкладка «Материал» -->
     <div id="panel-material" class="panel editor-grid">
@@ -146,11 +152,14 @@
       <aside class="col-preview">
         <div class="preview-label" id="previewLabel"></div>
         <div id="preview"></div>
+        <div id="elBar" class="el-bar hidden" role="toolbar" aria-label="Slide elements"></div>
         <div id="slideStrip" class="slide-strip"></div>
         <div class="pv-nav">
           <button id="pvPrev" class="btn icon-btn">‹</button>
           <button id="pvNext" class="btn icon-btn">›</button>
+          <button id="mvResetAll" class="btn hidden" type="button" data-i18n="mv.resetAll"></button>
         </div>
+        <p id="mvHint" class="hint"></p>
         <p class="hint" data-i18n="ed.previewHint"></p>
       </aside>
     </div>
@@ -392,6 +401,7 @@
         <label><span data-i18n="s.footer"></span><input id="sFooter" data-i18n-ph="dp.footerPh"></label>
         <label class="check"><input id="sThanks" type="checkbox"> <span data-i18n="dp.thanks"></span></label>
         <label><span data-i18n="s.transition"></span><select id="sTransition"></select></label>
+        <label class="check"><input id="sLive" type="checkbox"> <span data-i18n="s.live"></span></label>
       </section>
 
       <section class="s-block">
@@ -416,9 +426,16 @@
   <script src="designs.js"></script>
   <script src="paint.js"></script>
   <script src="i18n.js"></script>
+  <script src="show.js"></script>
+  <script src="exam.js"></script>
   <script src="templates.js"></script>
   <script src="renderer.js"></script>
+  <script src="arrange.js"></script>
+  <script src="elements.js"></script>
+  <script src="deckops.js"></script>
+  <script src="assist.js"></script>
   <script src="extras.js"></script>
+  <script src="examview.js"></script>
   <script src="newyear.js"></script>
 </body>
 </html>

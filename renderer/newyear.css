@@ -25,6 +25,7 @@ html[data-theme="dark"]:has(#view-hub:not(.hidden)) body { background: linear-gr
 .start:nth-child(1) { --ny: #d8334a; }
 .start:nth-child(2) { --ny: #16875f; }
 .start:nth-child(3) { --ny: #c98a0c; }
+.start:nth-child(4) { --ny: #3b6fd4; }
 .start { border-top: 4px solid var(--ny) !important; }
 .start .i { color: var(--ny) !important; background-color: color-mix(in srgb, var(--ny) 14%, transparent) !important; }
 

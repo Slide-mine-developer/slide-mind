@@ -148,8 +148,11 @@
   }
 
   // ---------- Слайд ----------
-  /** v: { kind, title, subtitle, cover, footer, section, idx, thanksText, madeWith, custom } */
-  function compose(D, v) {
+  /** v: { kind, title, subtitle, cover, footer, section, idx, thanksText, madeWith, custom, place } */
+  function build(D, v) {
+    // g: имя блока. Фигуры одного блока двигаются вместе; без имени стоят на месте (фон, полоса шаблона)
+    let g = '';
+    const ROLE = { title: 'title', sub: 'sub', foot: 'foot' }, put = (o) => { const k = g || ROLE[o.role]; if (k && !o.bg) o.g = k; ops.push(o); };
     const ops = [], HF = D.font.head, BF = D.font.body;
     const airy = HF === 'Segoe Print', HL = airy ? 1.4 : 1.08; // рукописному шрифту нужен больший интервал
     const s = v.section || {}, L = v.kind === 'section' ? DS.pickLayout(s, v.idx || 0) : null;
@@ -157,16 +160,16 @@
     const loud = L && !v.custom && !(s.image && L.type === 'split') && ['statement', 'quote', 'bignum'].includes(L.type) && D.f;
     const C = loud ? D.f : D.k;
 
-    const box = (x, y, w, h, c, o = {}) => ops.push({ k: 'r', x, y, w, h, c, a: 1, r: 0, ...o });
-    const line = (x, y, w, h, c, pt = 1) => ops.push({ k: 'l', x, y, w, h, c, pt });
-    const dot = (x, y, d, c) => ops.push({ k: 'o', x, y, w: d, h: d, c });
-    const pic = (img, x, y, w, h, o = {}) => ops.push({ k: 'i', img, x, y, w, h, ...o });
+    const box = (x, y, w, h, c, o = {}) => put({ k: 'r', x, y, w, h, c, a: 1, r: 0, ...o });
+    const line = (x, y, w, h, c, pt = 1, o = {}) => put({ k: 'l', x, y, w, h, c, pt, ...o });
+    const dot = (x, y, d, c) => put({ k: 'o', x, y, w: d, h: d, c, u: [x, y] }); // u: пропорции не меняются, угол отсчёта
+    const pic = (img, x, y, w, h, o = {}) => put({ k: 'i', img, x, y, w, h, ...o });
     // Текст: кегль подбирается под рамку; size задаёт его точно
-    const art = (name, x, y, w, h, o = {}) => ops.push({ k: 'i', art: `${D.art}-${name}`, img: { w: ART[name][0], h: ART[name][1] }, x, y, w, h, ...o });
+    const art = (name, x, y, w, h, o = {}) => put({ k: 'i', art: `${D.art}-${name}`, img: { w: ART[name][0], h: ART[name][1] }, x, y, w, h, ...o });
     const text = (str, x, y, w, h, max, min, o = {}) => {
       str = String(str == null ? '' : str).trim(); if (!str) return;
       const head = !!o.head, font = head ? HF : BF, bold = o.b != null ? o.b : head ? D.bold : false, lh = head ? (airy ? HL : o.lh || HL) : o.lh || 1.25;
-      ops.push({ k: 't', s: str, x, y, w, h, size: o.size || fit(str, w - 0.05, h, max, min, font, bold, lh), c: o.c || C.ink, font, b: bold, al: o.al || 'left', va: o.va || 'top', it: !!o.it, lh, mul: lh / (FH[font] || 1.2), role: o.role || 'body' });
+      put({ k: 't', s: str, x, y, w, h, size: o.size || fit(str, w - 0.05, h, max, min, font, bold, lh), c: o.c || C.ink, font, b: bold, al: o.al || 'left', va: o.va || 'top', it: !!o.it, lh, mul: lh / (FH[font] || 1.2), role: o.role || 'body', ...(o.u ? { u: o.u } : {}) });
     };
     const tall = (str, w, pt, head, b, lh) => (Math.min(6, linesOf(str, w - 0.05, pt, head ? HF : BF, b != null ? b : head ? D.bold : false)) * pt * (lh || (head ? HL : 1.25))) / 72;
     const same = (list, w, h, max, min, head, b) => Math.min(...list.map((q) => fit(q || '', w - 0.05, h, max, min, head ? HF : BF, b != null ? b : head ? D.bold : false, head ? HL : 1.25)));
@@ -174,10 +177,11 @@
 
     // ----- Обложка и последний слайд -----
     if (v.kind !== 'section') {
+      ops.pal = { ...(D.f || D.k), ink: D.cover.c, mut: D.cover.sub, acc2: D.c.accent2 };
       const thanks = v.kind === 'thanks', K = D.cover, photo = !thanks && v.cover;
       let { x, y, w, h, al = 'left' } = K;
       if (v.custom) box(0, 0, 10, 5.625, K.bg || D.k.bg, { a: 0.72 });
-      if (photo) { box(0, 0, 10, 5.625, K.bg || D.k.bg); pic(v.cover, 5.9, 0, 4.1, 5.625); x = 0.6; w = 4.9; al = 'left'; }
+      if (photo) { box(0, 0, 10, 5.625, K.bg || D.k.bg); g = 'img'; pic(v.cover, 5.9, 0, 4.1, 5.625); g = ''; x = 0.6; w = 4.9; al = 'left'; }
       if (!photo && !v.custom) art(thanks ? 'end' : 'cover', 0, 0, 10, 5.625, { bg: true });
       const main = thanks ? v.thanksText : v.title, sub = thanks ? v.title : v.subtitle;
       const lh = airy ? HL : 1.04, pt = fit(String(main || ''), w - 0.05, h, K.size * (thanks ? 0.92 : 1), 20, HF, D.bold, lh);
@@ -191,6 +195,7 @@
     }
 
     // ----- Обычный слайд -----
+    ops.pal = { ...C, acc2: D.c.accent2 };
     if (loud) art('loud', 0, 0, 10, 5.625, { bg: true });
     if (v.custom) box(0.3, 0.25, 9.4, 4.85, C.bg, { a: 0.92, r: 0.08 });
     const image = s.image && ['split', 'band', 'circle'].includes(L.type) ? s.image : null;
@@ -202,22 +207,23 @@
     // Пункты стоят рядом с высокой картинкой; остальным раскладкам нужна ширина, у них картинка полосой сверху
     const free = !image && !loud && !v.custom, long = Math.max(0, ...items.map((i) => (i.t + i.d).length));
     const panel = free && !stats.length && n > 0 && n <= 5 && long <= 100 && (['list', 'cols2', 'agenda', 'stack'].includes(L.type) || (D.skin === 'left' && ['row', 'numbered'].includes(L.type)));
-    const credit = (x, y, w) => { if (image.credit) { box(x, y, w, 0.24, '000000', { a: 0.5 }); text(image.credit, x + 0.08, y, w - 0.16, 0.24, 8, 6, { c: 'FFFFFF', va: 'middle', role: 'foot' }); } };
+    const photo = (...a) => { g = 'img'; pic(image, ...a); }; // подпись под фото двигается вместе с ним
+    const credit = (x, y, w) => { if (image.credit) { box(x, y, w, 0.24, '000000', { a: 0.5 }); text(image.credit, x + 0.08, y, w - 0.16, 0.24, 8, 6, { c: 'FFFFFF', va: 'middle', role: 'foot' }); } g = ''; };
 
     if (panel) {
       const left = D.skin === 'left';
       art('panel', left ? 0 : 6.5, 0, 3.5, 5.625); X = left ? 4.0 : 0.6; W = 5.4; Y = 1.8; H = 3.15; hd = { x: X, y: 0.45, w: W, h: 1.15, va: 'middle' };
     } else if (free && !empty) {
-      art('strip', 0, 0, 10, 1.5); hd = { x: 0.6, y: 0.17, w: 4.9, h: 1.16, c: D.strip, va: 'middle' }; Y = 1.85; H = 3.1;
+      art('strip', 0, 0, 10, 1.5); ops.strip = { h: 1.5, on: D.strip, off: C.ink, inks: [C.ink, C.mut, C.acc] }; hd = { x: 0.6, y: 0.17, w: 4.9, h: 1.16, c: D.strip, va: 'middle' }; Y = 1.85; H = 3.1;
     } else if (image && L.type === 'split' && !items.length && !stats.length) {
-      pic(image, 0, 0, 10, 5.625); credit(6, 5.385, 4);
-      box(0.5, 3.7, 6.4, 1.35, C.bg); text(heading, 0.8, 3.85, 5.8, 1.05, D.hs, 16, { head: true, role: 'title', va: 'middle' });
+      photo(0, 0, 10, 5.625); credit(6, 5.385, 4);
+      g = 'title'; box(0.5, 3.7, 6.4, 1.35, C.bg); text(heading, 0.8, 3.85, 5.8, 1.05, D.hs, 16, { head: true, role: 'title', va: 'middle' });
       return ops;
     } else if (image && L.type === 'split' && !stats.length) {
       const left = L.variant !== 'wide';
-      if (left) { pic(image, 0, 0, 4.1, 5.625); credit(0, 5.385, 4.1); hd = { x: 4.6, y: 0.5, w: 4.8, h: 1.15 }; X = 4.6; Y = 1.95; W = 4.8; H = 3.0; } else { pic(image, 5.4, 0, 4.6, 5.625); credit(5.4, 5.385, 4.6); hd = { x: 0.6, y: 0.5, w: 4.35, h: 1.15 }; Y = 1.95; W = 4.35; H = 3.0; }
+      if (left) { photo(0, 0, 4.1, 5.625); credit(0, 5.385, 4.1); hd = { x: 4.6, y: 0.5, w: 4.8, h: 1.15 }; X = 4.6; Y = 1.95; W = 4.8; H = 3.0; } else { photo(5.4, 0, 4.6, 5.625); credit(5.4, 5.385, 4.6); hd = { x: 0.6, y: 0.5, w: 4.35, h: 1.15 }; Y = 1.95; W = 4.35; H = 3.0; }
     } else if (image && L.type === 'band') {
-      pic(image, 0, 0, 10, 2.1); credit(6, 1.86, 4); hd = { x: 0.6, y: 2.3, w: 8.8, h: 0.75 }; Y = 3.25; H = 1.75;
+      photo(0, 0, 10, 2.1); credit(6, 1.86, 4); hd = { x: 0.6, y: 2.3, w: 8.8, h: 0.75 }; Y = 3.25; H = 1.75;
     }
     if (empty) { text(heading, 0.6, 1.0, loud ? LW : 8.6, 3.5, loud ? 44 : 58, 18, { head: true, va: 'middle', role: 'title', lh: 1.06 }); foot(0.6, C.mut); return ops; }
     ops.push({ k: 'hit', x: X, y: Y, w: W, h: H }); // щелчок по пустому месту открывает правку пунктов
@@ -228,9 +234,9 @@
     // Плитка под один пункт: линейка сверху или цветная плашка. Возвращает внутренние поля.
     // Значок пункта: иконка по смыслу или номер
     const chip = (i, x, y, d) => {
-      box(x, y, d, d, C.acc, { r: Math.min(D.r * 1.2, d * 0.3) });
-      if (icons) ops.push({ k: 'p', ic: icons[i], x: x + d * 0.2, y: y + d * 0.2, w: d * 0.6, h: d * 0.6, c: C.on, pt: Math.max(1, d * 2.7) });
-      else text(String(i + 1), x, y, d, d, 0, 0, { head: true, size: Math.round(d * 34), c: C.on, al: 'center', va: 'middle' });
+      box(x, y, d, d, C.acc, { r: Math.min(D.r * 1.2, d * 0.3), u: [x, y] });
+      if (icons) put({ k: 'p', u: [x, y], ic: icons[i], x: x + d * 0.2, y: y + d * 0.2, w: d * 0.6, h: d * 0.6, c: C.on, pt: Math.max(1, d * 2.7) });
+      else text(String(i + 1), x, y, d, d, 0, 0, { head: true, size: Math.round(d * 34), c: C.on, al: 'center', va: 'middle', u: [x, y] });
     };
     const tile = (x, y, w, h, i, solid) => {
       if (solid) box(x, y, w, h, C.acc, { r: D.r });
@@ -239,14 +245,16 @@
       return fill || solid ? { px: 0.24, py: 0.22 } : { px: 0, py: 0.18 };
     };
 
+    const block = (k) => { g = k || ''; }, one = (it) => block(`${type}${items.length}:${items.indexOf(it)}`);
+    let type = L.type;
     if (stats.length && L.type !== 'bignum') {
-      const n = stats.length, g = 0.3, cw = (W - g * (n - 1)) / n, vs = same(stats.map((q) => q.v), cw - (fill ? 0.4 : 0), 0.62, 38, 14, true);
+      const n = stats.length, gap = 0.3, cw = (W - gap * (n - 1)) / n, vs = same(stats.map((q) => q.v), cw - (fill ? 0.4 : 0), 0.62, 38, 14, true);
       stats.forEach((q, i) => {
-        const x = X + i * (cw + g), p = tile(x, Y, cw, 1.15, i);
+        block(`stat${n}:${i}`); const x = X + i * (cw + gap), p = tile(x, Y, cw, 1.15, i);
         text(q.v, x + p.px, Y + 0.1, cw - p.px * 2, 0.62, 0, 0, { head: true, size: vs, c: C.acc, va: 'middle' });
         text(q.l, x + p.px, Y + 0.74, cw - p.px * 2, 0.36, 14, 8, { c: C.mut });
       });
-      Y += 1.4; H -= 1.4;
+      block(); Y += 1.4; H -= 1.4;
     }
 
     // Строки: «термин | пояснение» с линейкой или пункты с маркером
@@ -261,7 +269,7 @@
         const tw = stack ? w : w * 0.34, dw = stack ? w : w - tw - 0.3, pt = same(list.map((i) => i.t), tw, stack ? rh * 0.42 : rh - 0.2, max - 2, 9, false, true), withD = list.filter((i) => i.d).map((i) => i.d);
         const dt = same(withD, dw, stack ? rh * 0.48 : rh - 0.2, Math.min(20, max - 2), 8, false);
         list.forEach((it, i) => {
-          const yy = y + i * rh;
+          one(it); const yy = y + i * rh;
           line(x, yy, w, 0, i ? C.line : C.ink, i ? 0.75 : 1.25);
           const tall = !it.d && !stack;
           text(it.t, x, yy + 0.1, tall ? w : tw, stack && it.d ? rh * 0.42 : rh - 0.14, 0, 0, { size: pt, b: true });
@@ -270,14 +278,13 @@
       } else {
         const pt = same(list.map((i) => i.t), w - 0.4, rh - 0.12, max + (n <= 3 ? 2 : 0), 9, false);
         list.forEach((it, i) => {
-          const yy = y + i * rh, m = pt / 72;
-          (D.r ? dot : (a, b, d, c) => box(a, b, d, d, c))(x, yy + m * 0.46, 0.11, C.acc);
+          one(it); const yy = y + i * rh, m = pt / 72;
+          (D.r ? dot : (a, b, d, c) => box(a, b, d, d, c, { u: [a, b] }))(x, yy + m * 0.46, 0.11, C.acc);
           text(it.t, x + 0.34, yy, w - 0.34, rh, 0, 0, { size: pt });
         });
       }
     };
     const full = (it) => (it.d ? `${it.t}: ${it.d}` : it.t);
-    let type = L.type;
     if (panel && type !== 'agenda') type = 'stack';
     if (W < 7 && ((type === 'row' && n > 2) || (['timeline', 'steps', 'numbered', 'team'].includes(type) && n > 3))) type = type === 'team' ? 'list' : 'stack';
     // Длинные слова и описания не помещаются в узкие колонки: тогда пункты идут строками
@@ -288,42 +295,42 @@
     switch (type) {
       case 'chart': {
         const lw = n ? W * 0.38 : 0, cx = X + (n ? lw + 0.4 : 0), cw = W - (n ? lw + 0.4 : 0);
-        rows(items, X, Y, lw, H, 20);
+        rows(items, X, Y, lw, H, 20); block('chart');
         if (fill) box(cx, Y, cw, H, D.tints[0], { r: D.r });
         text(s.chart.title, cx + 0.15, Y + 0.08, cw - 0.3, 0.38, 14, 7, { b: true });
         const t = s.chart.title ? 0.5 : 0.05;
-        ops.push({ k: 'c', chart: s.chart, x: cx + 0.05, y: Y + t, w: cw - 0.1, h: H - t - 0.05 });
+        put({ k: 'c', chart: s.chart, x: cx + 0.05, y: Y + t, w: cw - 0.1, h: H - t - 0.05 });
         break;
       }
       case 'bignum': {
-        text(L.stat.v, X, 1.25, loud ? LW : W, 2.25, 140, 34, { head: true, c: C.acc, va: 'middle', lh: 1 });
-        text(L.stat.l, X, 3.5, loud ? LW : W, 0.65, 26, 12, { head: true });
+        block('num'); text(L.stat.v, X, 1.25, loud ? LW : W, 2.25, 140, 34, { head: true, c: C.acc, va: 'middle', lh: 1 });
+        block('numtext'); text(L.stat.l, X, 3.5, loud ? LW : W, 0.65, 26, 12, { head: true });
         if (items[0]) text(full(items[0]), X, 4.2, loud ? 4.2 : 7.6, 0.8, 18, 9, { c: C.mut });
         break;
       }
-      case 'statement': text(full(items[0]), X, 1.25, LW, 3.7, loud ? 36 : 40, 14, { head: true, va: 'middle', lh: 1.14 }); break;
+      case 'statement': one(items[0]); text(full(items[0]), X, 1.25, LW, 3.7, loud ? 36 : 40, 14, { head: true, va: 'middle', lh: 1.14 }); break;
       case 'quote': {
         const { q, a } = DS.quoteParts(items);
-        text('“', X - 0.05, 1.0, 1.6, 1.2, 0, 0, { head: true, size: 88, c: C.acc, lh: 1 });
+        block('quote'); text('“', X - 0.05, 1.0, 1.6, 1.2, 0, 0, { head: true, size: 88, c: C.acc, lh: 1 });
         const qx = loud ? X : X + 1.4, qw = loud ? LW : 7.1;
         text(q, qx, loud ? 1.95 : 1.35, qw, loud ? 2.3 : 2.75, loud ? 28 : 34, 12, { head: true, va: loud ? 'top' : 'middle', lh: 1.16 });
         if (a) text(a, qx, 4.42, qw, 0.4, 17, 10, { c: C.acc, b: true });
         break;
       }
       case 'timeline': case 'steps': {
-        const g = 0.25, cw = (W - g * (n - 1)) / n, ts = type === 'timeline';
+        const gap = 0.25, cw = (W - gap * (n - 1)) / n, ts = type === 'timeline';
         const cards = ts && fill, pd = cards ? 0.18 : 0;
         const pt = same(items.map((i) => i.t), cw - 0.1 - pd * 2, 0.62, ts ? 30 : 21, 10, true), dt = same(items.filter((i) => i.d).map((i) => i.d), cw - 0.1 - pd * 2, H - 1.75, cards ? 17 : 19, 8, false);
         items.forEach((it, i) => {
-          const x = X + i * (cw + g);
+          one(it); const x = X + i * (cw + gap);
           if (cards) {
-            line(x + 0.2, Y + 0.1, cw + (i < n - 1 ? g : -0.2) - 0.02, 0, C.line, 1.5); dot(x + pd, Y + 0.01, 0.18, C.acc);
+            line(x + 0.2, Y + 0.1, cw + (i < n - 1 ? gap : -0.2) - 0.02, 0, C.line, 1.5, { out: true }); dot(x + pd, Y + 0.01, 0.18, C.acc);
             box(x, Y + 0.38, cw, H - 0.45, D.tints[i % D.tints.length], { r: D.r });
             text(it.t, x + pd, Y + 0.55, cw - pd * 2, 0.62, 0, 0, { head: true, size: pt, c: C.acc, va: 'middle' });
             text(it.d, x + pd, Y + 1.25, cw - pd * 2, H - 1.4, 0, 0, { size: dt });
           } else if (ts) {
             text(it.t, x, Y + 0.05, cw, 0.68, 0, 0, { head: true, size: pt, c: C.acc, va: 'bottom' });
-            line(x + 0.2, Y + 1.02, cw + (i < n - 1 ? g : -0.2) - 0.02, 0, C.line, 1.5); dot(x, Y + 0.93, 0.18, C.acc);
+            line(x + 0.2, Y + 1.02, cw + (i < n - 1 ? gap : -0.2) - 0.02, 0, C.line, 1.5, { out: true }); dot(x, Y + 0.93, 0.18, C.acc);
             text(it.d, x, Y + 1.3, cw, H - 1.35, 0, 0, { size: dt });
           } else {
             box(x, Y, cw, 0.62, C.acc, { r: D.r, a: 0.45 + (0.55 * (i + 1)) / n });
@@ -336,9 +343,9 @@
         break;
       }
       case 'compare': {
-        const g = 0.25, cw = (W - g) / 2, pt = same(items.map((i) => i.t), cw - 0.64, 0.9, 32, 13, true), dt = same(items.map((i) => i.d), cw - 0.64, H - 1.5, 22, 10, false);
+        const gap = 0.25, cw = (W - gap) / 2, pt = same(items.map((i) => i.t), cw - 0.64, 0.9, 32, 13, true), dt = same(items.map((i) => i.d), cw - 0.64, H - 1.5, 22, 10, false);
         items.forEach((it, i) => {
-          const x = X + i * (cw + g);
+          one(it); const x = X + i * (cw + gap);
           box(x, Y, cw, H, i ? (fill ? D.tints[1 % D.tints.length] : C.tint) : C.acc, { r: D.r });
           text(it.t, x + 0.32, Y + 0.3, cw - 0.64, 0.95, 0, 0, { head: true, size: pt, c: i ? C.ink : C.on });
           text(it.d, x + 0.32, Y + 1.25, cw - 0.64, H - 1.5, 0, 0, { size: dt, c: i ? C.ink : C.on });
@@ -347,16 +354,16 @@
       }
       case 'duo': {
         const lw = W * 0.38, a = items[0];
-        box(X, Y, lw, H, C.acc, { r: D.r });
+        one(a); box(X, Y, lw, H, C.acc, { r: D.r });
         text(a.t, X + 0.3, Y + 0.3, lw - 0.6, a.d ? H * 0.5 : H - 0.6, 30, 13, { head: true, c: C.on });
         if (a.d) text(a.d, X + 0.3, Y + H * 0.58, lw - 0.6, H * 0.42 - 0.25, 19, 9, { c: C.on, va: 'bottom' });
         rows(items.slice(1), X + lw + 0.45, Y, W - lw - 0.45, H, 21);
         break;
       }
       case 'row': {
-        const g = fill ? 0.2 : 0.35, cw = (W - g * (n - 1)) / n, h = 2.9, pt = same(items.map((i) => i.t), cw - (fill ? 0.48 : 0), 1.1, 27, 12, true);
+        const gap = fill ? 0.2 : 0.35, cw = (W - gap * (n - 1)) / n, h = 2.9, pt = same(items.map((i) => i.t), cw - (fill ? 0.48 : 0), 1.1, 27, 12, true);
         items.forEach((it, i) => {
-          const x = X + i * (cw + g), p = tile(x, Y, cw, h, i);
+          one(it); const x = X + i * (cw + gap), p = tile(x, Y, cw, h, i);
           chip(i, x + p.px, Y + p.py, 0.62);
           const th = tall(it.t, cw - p.px * 2, pt, true);
           text(it.t, x + p.px, Y + p.py + 0.8, cw - p.px * 2, it.d ? th + 0.05 : 1.4, 0, 0, { head: true, size: pt });
@@ -365,11 +372,11 @@
         break;
       }
       case 'numbered': {
-        const cols = n <= 3 ? n : W < 7 || n === 4 ? 2 : 3, rc = Math.ceil(n / cols), g = fill ? 0.18 : 0.35, cw = (W - g * (cols - 1)) / cols, ch = (H - 0.18 * (rc - 1)) / rc, low = rc > 1;
+        const cols = n <= 3 ? n : W < 7 || n === 4 ? 2 : 3, rc = Math.ceil(n / cols), gap = fill ? 0.18 : 0.35, cw = (W - gap * (cols - 1)) / cols, ch = (H - 0.18 * (rc - 1)) / rc, low = rc > 1;
         const iw = cw - (fill ? 0.48 : 0) - (low ? 0.65 : 0), pt = same(items.map((i) => i.t), iw, low ? 0.5 : 0.7, low ? 19 : 25, 10, true);
         const dt = same(items.filter((i) => i.d).map((i) => i.d), iw, low ? ch - 1.0 : ch - 1.95, low ? 15 : 19, 7, false);
         items.forEach((it, i) => {
-          const x = X + (i % cols) * (cw + g), y = Y + Math.floor(i / cols) * (ch + 0.18), p = tile(x, y, cw, ch, i), tx = x + p.px + (low ? 0.65 : 0);
+          one(it); const x = X + (i % cols) * (cw + gap), y = Y + Math.floor(i / cols) * (ch + 0.18), p = tile(x, y, cw, ch, i), tx = x + p.px + (low ? 0.65 : 0);
           chip(i, x + p.px, y + p.py, low ? 0.48 : 0.62);
           const ty = y + p.py + (low ? 0 : 0.8), th = tall(it.t, iw, pt, true);
           text(it.t, tx, ty, iw, Math.min(low ? 0.55 : 0.75, th + 0.05), 0, 0, { head: true, size: pt });
@@ -381,7 +388,7 @@
         const rh = Math.min(H / n, 1.05), nw = fill ? 0.95 : 0.8, cd = Math.min(0.56, rh - 0.24), tw = items.some((i) => i.d) ? (W - nw) * 0.36 : W - nw, dw = W - nw - tw - 0.25;
         const pt = same(items.map((i) => i.t), tw - 0.1, rh - 0.14, 22, 10, true), dt = same(items.filter((i) => i.d).map((i) => i.d), dw, rh - 0.14, 19, 8, false);
         items.forEach((it, i) => {
-          const y = Y + i * rh, pad = fill ? 0.15 : 0;
+          one(it); const y = Y + i * rh, pad = fill ? 0.15 : 0;
           if (fill) box(X, y + 0.04, W, rh - 0.08, D.tints[i % D.tints.length], { r: D.r }); else line(X, y, W, 0, i ? C.line : C.ink, i ? 0.75 : 1.25);
           chip(i, X + pad, y + (rh - cd) / 2, cd);
           text(it.t, X + nw, y, tw - 0.05, rh, 0, 0, { head: true, size: pt, va: 'middle' });
@@ -392,7 +399,7 @@
       case 'agenda': {
         const cols = n > 4 && W > 7 ? 2 : 1, per = Math.ceil(n / cols), cw = (W - 0.5 * (cols - 1)) / cols, rh = Math.min(0.9, H / per), pt = same(items.map(full), cw - 0.95, rh - 0.1, 25, 7, true);
         items.forEach((it, i) => {
-          const x = X + Math.floor(i / per) * (cw + 0.5), y = Y + (i % per) * rh;
+          one(it); const x = X + Math.floor(i / per) * (cw + 0.5), y = Y + (i % per) * rh;
           line(x, y, cw, 0, i % per ? C.line : C.ink, i % per ? 0.75 : 1.25);
           text(String(i + 1), x, y, 0.8, rh, 0, 0, { head: true, size: 24, c: C.acc, va: 'middle' });
           text(full(it), x + 0.9, y, cw - 0.9, rh, 0, 0, { head: true, size: pt, va: 'middle' });
@@ -400,20 +407,20 @@
         break;
       }
       case 'team': {
-        const g = 0.3, cw = (W - g * (n - 1)) / n, d = Math.min(1.45, cw - 0.3), pt = same(items.map((i) => i.t), cw - 0.1, 0.6, 20, 11, true);
+        const gap = 0.3, cw = (W - gap * (n - 1)) / n, d = Math.min(1.45, cw - 0.3), pt = same(items.map((i) => i.t), cw - 0.1, 0.6, 20, 11, true);
         items.forEach((it, i) => {
-          const x = X + i * (cw + g);
+          one(it); const x = X + i * (cw + gap);
           dot(x, Y, d, i % 2 ? C.ink : C.acc);
-          text(DS.initials(it.t), x, Y, d, d, 0, 0, { head: true, size: Math.round(d * 25), c: i % 2 ? C.bg : C.on, al: 'center', va: 'middle' });
+          text(DS.initials(it.t), x, Y, d, d, 0, 0, { head: true, size: Math.round(d * 25), c: i % 2 ? C.bg : C.on, al: 'center', va: 'middle', u: [x, Y] });
           text(it.t, x, Y + d + 0.22, cw, 0.62, 0, 0, { head: true, size: pt });
           text(it.d, x, Y + d + 0.27 + tall(it.t, cw, pt, true), cw, H - d - 0.9, 17, 7, { c: C.mut });
         });
         break;
       }
       case 'band': {
-        const g = 0.35, cw = (W - g * (n - 1)) / n, pt = same(items.map((i) => i.t), cw, 0.65, 20, 9, false, true), dt = same(items.filter((i) => i.d).map((i) => i.d), cw, H - 0.95, 17, 7, false);
+        const gap = 0.35, cw = (W - gap * (n - 1)) / n, pt = same(items.map((i) => i.t), cw, 0.65, 20, 9, false, true), dt = same(items.filter((i) => i.d).map((i) => i.d), cw, H - 0.95, 17, 7, false);
         items.forEach((it, i) => {
-          const x = X + i * (cw + g); line(x, Y, cw, 0, C.line, 1.25);
+          one(it); const x = X + i * (cw + gap); line(x, Y, cw, 0, C.line, 1.25);
           const th = tall(it.t, cw, pt, false, true);
           text(it.t, x, Y + 0.12, cw, it.d ? th + 0.05 : H - 0.15, 0, 0, { size: pt, b: !!it.d });
           text(it.d, x, Y + 0.18 + th, cw, H - th - 0.2, 0, 0, { size: dt, c: C.mut });
@@ -421,9 +428,9 @@
         break;
       }
       case 'circle': {
-        pic(image, 6.05, 1.65, 3.35, 3.35, { round: true });
+        photo(6.05, 1.65, 3.35, 3.35, { round: true, u: [6.05, 1.65] });
         if (image.credit) text(image.credit, 6.05, 5.02, 3.35, 0.2, 8, 6, { c: C.mut, al: 'center', role: 'foot' });
-        rows(items, X, Y, 5.0, H, 22);
+        block(); rows(items, X, Y, 5.0, H, 22);
         break;
       }
       case 'cols2': {
@@ -436,9 +443,125 @@
     return ops;
   }
 
+  // ---------- Блоки, которые пользователь передвинул ----------
+  // Рамка каждого блока: общая граница его фигур (хвосты линий между карточками не считаются)
+  // Высота, которую текст занимает на самом деле: рамка в шаблоне обычно с запасом
+  function snug(o) {
+    if (o.k !== 't') return o;
+    const h = Math.min(o.h, (linesOf(o.s, o.w - 0.05, o.size, o.font, o.b) * o.size * o.lh) / 72 + 0.002);
+    return { x: o.x, w: o.w, h, y: o.va === 'bottom' ? o.y + o.h - h : o.va === 'middle' ? o.y + (o.h - h) / 2 : o.y };
+  }
+  function groupsOf(ops) {
+    const out = {};
+    for (const o of ops) {
+      if (!o.g || o.out) continue;
+      const b = out[o.g], q = snug(o);
+      if (!b) out[o.g] = { x: q.x, y: q.y, w: q.w, h: q.h, lock: !!o.round };
+      else { const r = Math.max(b.x + b.w, q.x + q.w), d = Math.max(b.y + b.h, q.y + q.h); b.x = Math.min(b.x, q.x); b.y = Math.min(b.y, q.y); b.w = r - b.x; b.h = d - b.y; b.lock = b.lock || !!o.round; }
+    }
+    return out;
+  }
+  const lim = (v, a, b) => Math.max(a, Math.min(b, v));
+  // place: { имя блока: { x, y } или { x, y, w, h } } в дюймах; w и h есть, только если меняли размер
+  function arrange(ops, place) {
+    const G = groupsOf(ops), S = ops.strip, done = [];
+    for (const [key, p] of Object.entries(place)) {
+      const b = G[key]; if (!b || !p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+      done.push(key); const sized = Number.isFinite(p.w) && Number.isFinite(p.h) && b.w > 0 && b.h > 0;
+      const W = sized ? lim(p.w, Math.min(0.3, b.w), 10) : b.w, H = sized ? lim(p.h, Math.min(0.2, b.h), 5.625) : b.h, X = lim(p.x, 0, Math.max(0, 10 - W)), Y = lim(p.y, 0, Math.max(0, 5.625 - H));
+      const sx = W / (b.w || 1), sy = H / (b.h || 1), m = Math.min(sx, sy), mine = ops.filter((o) => o.g === key);
+      const plate = mine.some((o) => o.k === 'r' && !o.u && o.w * o.h > b.w * b.h * 0.5);
+      if (!plate) for (const o of mine) if (o.k === 't' && !o.u) Object.assign(o, snug(o));
+      // Все тексты блока меняются в одно и то же число раз, чтобы заголовок не стал мельче пояснения
+      let tk = Infinity;
+      if (sized) for (const o of mine) if (o.k === 't' && !o.u) {
+        const f = (w, h, max) => fit(o.s, w - 0.05, h + 0.004, max, 5, o.font, o.b, o.lh);
+        tk = Math.min(tk, f(o.w * sx, o.h * sy, lim(o.size * Math.max(sx, sy), 6, 150)) / f(o.w, o.h, o.size));
+      }
+      for (const o of mine) {
+        if (!sized) { o.x += X - b.x; o.y += Y - b.y; if (o.out) o.w = lim(o.w, 0, Math.max(0, 10 - o.x)); continue; }
+        if (o.u) { // значок, точка, круглое фото: растут целиком, без искажений
+          const [ux, uy] = o.u;
+          Object.assign(o, { x: X + (ux - b.x) * sx + (o.x - ux) * m, y: Y + (uy - b.y) * sy + (o.y - uy) * m, w: o.w * m, h: o.h * m });
+          if (o.r) o.r *= m; if (o.pt) o.pt = Math.max(0.5, o.pt * m); if (o.size) o.size = lim(Math.round(o.size * m), 6, 150);
+          continue;
+        }
+        const w = o.w * sx, h = o.h * sy;
+        if (o.k === 't') o.size = lim(Math.round(o.size * tk * 2) / 2, 6, 150);
+        Object.assign(o, { x: X + (o.x - b.x) * sx, y: Y + (o.y - b.y) * sy, w, h });
+        if (o.out) o.w = lim(o.w, 0, Math.max(0, 10 - o.x));
+      }
+      // Рамка текста бывает чуть больше плашки под ним: за край слайда её не выпускаем
+      for (const o of mine) if (o.k === 't') {
+        const x = lim(o.x, 0, 10), y = lim(o.y, 0, 5.625);
+        o.w = Math.max(0, Math.min(10, o.x + o.w) - x); o.h = Math.max(0, Math.min(5.625, o.y + o.h) - y); o.x = x; o.y = y;
+      }
+      // Цвет текста на полосе шаблона и под ней разный: меняем, если текст переехал и у него нет своей плашки
+      if (S && !plate) {
+        for (const o of mine) if (o.k === 't' && !o.u) {
+          const on = o.y + o.h / 2 < S.h;
+          if (on && S.inks.includes(o.c)) o.c = S.on; else if (!on && o.c === S.on && o.role === 'title') o.c = S.off;
+        }
+      }
+    }
+    // Передвинутое лежит сверху (последнее выше всех), фотографии остаются под текстом
+    const top = done.filter((k) => !ops.some((o) => o.g === k && o.k === 'i'));
+    return top.length ? [...ops.filter((o) => !top.includes(o.g)), ...top.flatMap((k) => ops.filter((o) => o.g === k))] : ops;
+  }
+  // ---------- Свои элементы: надписи, фигуры, иконки, картинки ----------
+  // Хранятся в section.extra (для обложки и последнего слайда в doc.extra.title и doc.extra.thanks):
+  // { id, t: text|shape|icon|img, x, y, w, h, c: цвет палитры или RRGGBB, back, ... }. Цвет палитры меняется вместе с шаблоном.
+  const star = Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 0.21 : 0.5, a = -Math.PI / 2 + (i * Math.PI) / 5; return [0.5 + r * Math.cos(a), 0.5 + r * Math.sin(a)]; });
+  const SHAPES = { arrow: [[0, 0.3], [0.62, 0.3], [0.62, 0], [1, 0.5], [0.62, 1], [0.62, 0.7], [0, 0.7]], triangle: [[0.5, 0], [1, 1], [0, 1]], star };
+  function textHeight(s, w, pt, font, b, lh) {
+    let n = linesOf(s, w - 0.05, pt, font, b);
+    if (!Number.isFinite(n)) n = s.split('\n').reduce((q, p) => q + Math.ceil(widthOf(p, pt, font, b) / Math.max(0.2, w - 0.05)) + 1, 0); // слово шире рамки переносится по буквам
+    return (n * pt * lh) / 72 + 0.002;
+  }
+  function extraOps(D, list, pal, S) {
+    const res = { back: [], front: [] }, num = (q, d) => (Number.isFinite(q) ? q : d);
+    for (const e of (Array.isArray(list) ? list : []).slice(0, 60)) {
+      if (!e || !/^[a-z0-9]{1,12}$/i.test(e.id)) continue;
+      const g = 'x:' + e.id, col = (d) => (/^[0-9A-F]{6}$/.test(e.c) ? e.c : pal[e.c] || pal[d]), to = res[e.back ? 'back' : 'front'];
+      const thin = e.t === 'shape' ? 0.03 : 0.2, w = lim(num(e.w, 2), thin, 10), h = lim(num(e.h, 1), thin, 5.625), x = lim(num(e.x, 1), 0, 10 - w), y = lim(num(e.y, 1), 0, 5.625 - h);
+      if (e.t === 'text') {
+        const s = String(e.s || '').slice(0, 2000).trim(), size = lim(num(e.size, 20), 6, 120), font = D.font.body, lh = 1.25; if (!s) continue;
+        const th = Math.min(5.625, textHeight(s, w, size, font, !!e.b, lh)), ty = lim(num(e.y, 1), 0, 5.625 - th);
+        const auto = !e.c || e.c === 'ink'; // обычный цвет текста на полосе шаблона другой
+        to.push({ k: 't', s, x, y: ty, w, h: th, size, c: auto && S && ty + th / 2 < S.h ? S.on : col('ink'), font, b: !!e.b, al: ['center', 'right'].includes(e.al) ? e.al : 'left', va: 'top', it: false, lh, mul: lh / (FH[font] || 1.2), role: 'free', g });
+      } else if (e.t === 'icon') {
+        const d = Math.min(w, h); if (IC.PATHS[e.ic]) to.push({ k: 'p', ic: e.ic, x, y, w: d, h: d, c: col('acc'), pt: Math.max(1, d * 2.7), g });
+      } else if (e.t === 'img') {
+        const im = e.img; if (!im || !/^data:image\//.test(im.src)) continue;
+        to.push({ k: 'i', img: { src: im.src, w: num(im.w, 4), h: num(im.h, 3) }, x, y, w, h, g });
+        const credit = String(im.credit || '').slice(0, 200), ch = Math.min(0.22, h);
+        if (credit) to.push({ k: 'r', x, y: y + h - ch, w, h: ch, c: '000000', a: 0.5, r: 0, g }, { k: 't', s: credit, x: x + 0.06, y: y + h - ch, w: Math.max(0.1, w - 0.12), h: ch, size: fit(credit, w - 0.17, ch, 8, 6, D.font.body, false, 1.25), c: 'FFFFFF', font: D.font.body, b: false, al: 'left', va: 'middle', it: false, lh: 1.25, mul: 1.25 / (FH[D.font.body] || 1.2), role: 'foot', g });
+      } else if (e.t === 'shape') {
+        const c = col('acc'), at = { x, y, w, h, c, a: 1, g };
+        if (SHAPES[e.sh]) to.push({ k: 'v', pts: SHAPES[e.sh], ...at });
+        else if (e.sh === 'oval') to.push({ k: 'o', ...at });
+        else to.push({ k: 'r', ...at, r: e.sh === 'round' ? Math.min(w, h) * 0.18 : 0, ...(Math.min(w, h) < 0.12 ? { thin: true } : {}) });
+      }
+    }
+    return res;
+  }
+  // Готовый слайд: раскладка шаблона, сдвиги, сделанные именно в этом шаблоне, и свои элементы
+  function compose(D, v) {
+    const base = build(D, v), place = v.place && v.place[D.id], ops = place && typeof place === 'object' ? arrange(base, place) : base;
+    const list = v.kind === 'section' ? v.section && v.section.extra : v.extra;
+    ops.pal = base.pal;
+    if (!Array.isArray(list) || !list.length) return ops;
+    const own = extraOps(D, list, base.pal, base.strip), i = ops.findIndex((o) => o.g || o.k === 'hit'), at = i < 0 ? ops.length : i;
+    const all = [...ops.slice(0, at), ...own.back, ...ops.slice(at), ...own.front]; // «под текстом» значит над фоном шаблона
+    all.pal = base.pal;
+    return all;
+  }
+
   for (const d of DS.LIST) d.old = true; // прежние шаблоны остаются только для готовых проектов
   DS.LIST.unshift(...NEW);
   DS.compose = compose;
+  DS.groupsOf = groupsOf;
+  DS.SHAPES = SHAPES;
   // Что предлагать в списках: прежний шаблон виден, только если он уже выбран
   DS.offered = (cur) => DS.LIST.filter((d) => !d.old || d.id === cur);
   DS.fresh = (id) => { const d = DS.LIST.find((x) => x.id === id); return !d ? NEW[0].id : !d.old ? d.id : (d.ny && NEW.find((x) => x.id === 'd-' + id.replace('-', '')) || NEW[0]).id; };

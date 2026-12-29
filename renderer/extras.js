@@ -22,7 +22,7 @@ function splitForSlides(sections) {
     const b = s.bullets || [];
     if (b.length <= 4) { out.push(s); continue; }
     for (let i = 0; i < b.length; i += 4) {
-      out.push({ ...s, heading: i ? `${s.heading} (${i / 4 + 1})` : s.heading, bullets: b.slice(i, i + 4), layout: '', image: i ? null : s.image, stats: i ? [] : s.stats, chart: i ? null : s.chart, notes: i ? '' : s.notes });
+      out.push({ ...s, heading: i ? `${s.heading} (${i / 4 + 1})` : s.heading, bullets: b.slice(i, i + 4), layout: '', place: undefined, extra: i ? undefined : s.extra, image: i ? null : s.image, stats: i ? [] : s.stats, chart: i ? null : s.chart, notes: i ? '' : s.notes });
     }
   }
   return out;
@@ -38,7 +38,7 @@ async function convertTo(kind) {
   if (!doc) return;
   if (doc.kind === kind) return toast(t('cv.same'));
   const copy = JSON.parse(JSON.stringify(doc));
-  delete copy.id;
+  delete copy.id; delete copy.exam;
   copy.kind = kind;
   // прежнюю приписку вида «(карточки)» убираем, чтобы они не накапливались
   const marks = ['notes', 'slides', 'cards'].map((k) => `(${t('kind.' + k).toLowerCase()})`);
@@ -68,9 +68,10 @@ function collectSources() {
     if (credit) out.add(im.title && !credit.includes(im.title) ? `${String(im.title).slice(0, 80)} (${credit})` : credit);
   };
   addImg(doc.cover); addImg(doc.background);
+  for (const e of Object.values(doc.extra || {}).flat()) addImg(e.img);
   for (const s of doc.sections) {
     if (s.sources) continue;
-    addImg(s.image);
+    addImg(s.image); for (const e of s.extra || []) addImg(e.img);
     const txt = [s.heading, ...(s.bullets || []), s.notes].join(' ');
     for (const m of txt.match(/https?:\/\/[^\s<>"«»]+/g) || []) out.add(m.replace(/[.,;:!?)\]]+$/, ''));
   }
@@ -137,13 +138,15 @@ function dayKey(add = 0) {
 const dueCards = () => (doc ? doc.cards.filter((c) => (c.q || c.a) && (!c.due || c.due <= dayKey())) : []);
 // Карточка, на которую ответили «не знаю», в этот день уровень не получает, даже если угадана при повторе
 function srsRecord(card, knows) {
-  const today = dayKey();
+  const today = dayKey(), counts = card.missed !== today && (!knows || !card.due || card.due <= today);
+  if (doc.exam && card.t && counts) EXAM.record(doc.exam, card.t, knows);
   if (!knows) { card.box = 0; card.due = today; card.missed = today; }
   else if (card.missed === today) { card.due = dayKey(1); }
   else if (!card.due || card.due <= today) {
     const box = Math.min(SRS_DAYS.length, (card.box || 0) + 1);
     card.box = box; card.due = dayKey(SRS_DAYS[box - 1]);
   }
+  if (doc.exam) EXAM.capDue(card, doc.exam.date, today);
   changed(); updateDueBtn();
 }
 function updateDueBtn() { $('cToday').textContent = `${t('srs.today')} (${dueCards().length})`; }
@@ -251,7 +254,7 @@ async function exportPng() {
     const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     for (let i = 0; i < vs.length; i++) {
       const v = vs[i];
-      const slide = buildSlide(doc.design, { ...v, title: doc.title, subtitle: doc.subtitle, cover: doc.cover, footer: doc.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks'), custom: !!doc.background });
+      const slide = buildSlide(doc.design, fullView(v));
       box.replaceChildren(slide);
       await setSlideBg(slide, doc.design, bgFor(v) || doc.background, 1920, 1080, bgKind(v), v.idx || 0);
       // ждём картинки, шрифты и фон, иначе на снимке будет пустое место

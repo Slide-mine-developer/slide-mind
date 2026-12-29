@@ -162,30 +162,38 @@ function iconSvg(o) {
 }
 
 // Новые шаблоны: рисует список фигур из DESIGNS.compose (тот же список уходит в PowerPoint)
+const opsOf = (D, view) => DESIGNS.compose(D, { ...view, madeWith: view.madeWith ? t('x.madeWith') : '' });
 function drawOps(el, D, view) {
   el.classList.add('v2');
   el.style.backgroundColor = DESIGNS.css(D.k.bg);
+  el.append(...opsOf(D, view).map((o) => opNode(o, D)));
+  return el;
+}
+function opNode(o, D) {
   const cls = { title: 'ttl', sub: 'muted', foot: 'foot' };
-  for (const o of DESIGNS.compose(D, { ...view, madeWith: view.madeWith ? t('x.madeWith') : '' })) {
+  const make = () => {
     if (o.k === 't') {
       const e = place(h('div', { class: 'tx op ' + (cls[o.role] || '') }, h('div', {}, o.s)), o.x, o.y, o.w, o.h);
       Object.assign(e.style, {
         fontFamily: `'${o.font}', 'Segoe UI', sans-serif`, fontSize: ptq(o.font === 'Unbounded' ? o.size * 0.84 : o.size), fontWeight: o.b ? 700 : 400, lineHeight: o.lh,
         color: DESIGNS.css(o.c), textAlign: o.al, justifyContent: o.va === 'bottom' ? 'flex-end' : o.va === 'middle' ? 'center' : 'flex-start',
       });
-      el.append(e);
-    } else if (o.k === 'i') el.append(place(h('img', { class: 'pic bleed' + (o.art ? ' art' : '') + (o.round ? ' circ' : ''), src: o.art ? `art/${o.art}.jpg` : o.img.src, alt: '' }), o.x, o.y, o.w, o.h));
-    else if (o.k === 'p') el.append(place(iconSvg(o), o.x, o.y, o.w, o.h));
-    else if (o.k === 'c') el.append(place(chartSvg(o.chart, o.w * 0.72, o.h * 0.72, D), o.x, o.y, o.w, o.h));
-    else if (o.k === 'hit') el.append(place(h('div', { class: 'gl op' }), o.x, o.y, o.w, o.h));
-    else {
-      const e = place(h('div', {}), o.x, o.k === 'l' ? o.y - o.pt / 144 : o.y, o.w, o.k === 'l' ? o.pt / 72 : o.h);
-      e.style.background = DESIGNS.css(o.c, o.a);
-      if (o.k === 'o') e.style.borderRadius = '50%'; else if (o.r) e.style.borderRadius = cq(o.r);
-      el.append(e);
+      return e;
     }
-  }
-  return el;
+    if (o.k === 'i') return place(h('img', { class: 'pic bleed' + (o.art ? ' art' : '') + (o.round ? ' circ' : ''), src: o.art ? `art/${o.art}.jpg` : o.img.src, alt: '', draggable: 'false' }), o.x, o.y, o.w, o.h);
+    if (o.k === 'p') return place(iconSvg(o), o.x, o.y, o.w, o.h);
+    if (o.k === 'c') return place(chartSvg(o.chart, o.w * 0.72, o.h * 0.72, D), o.x, o.y, o.w, o.h);
+    if (o.k === 'hit') return place(h('div', { class: 'gl op' }), o.x, o.y, o.w, o.h);
+    const e = place(h('div', {}), o.x, o.k === 'l' ? o.y - o.pt / 144 : o.y, o.w, o.k === 'l' ? o.pt / 72 : o.h);
+    e.style.background = DESIGNS.css(o.c, o.a);
+    if (o.k === 'v') e.style.clipPath = `polygon(${o.pts.map(([x, y]) => `${(x * 100).toFixed(2)}% ${(y * 100).toFixed(2)}%`).join(',')})`;
+    if (o.thin) e.className = 'thin';
+    if (o.k === 'o') e.style.borderRadius = '50%'; else if (o.r) e.style.borderRadius = cq(o.r);
+    return e;
+  };
+  const e = make();
+  if (o.g) e.setAttribute('data-g', o.g); // блок, который можно двигать (arrange.js)
+  return e;
 }
 
 /**
@@ -290,6 +298,7 @@ function chartSvg(ch, w, hh, D, forDoc) {
   if (ch.type === 'doughnut') {
     const total = vals.reduce((a, b) => a + Math.max(0, b), 0) || 1;
     const R = Math.min(W * 0.5, H - 60) / 2, cx = W / 2, cy = (H - 40) / 2 + 5;
+    svg.setAttribute('data-ring', [cx, cy, R, R * 0.58].join());
     let a0 = -Math.PI / 2;
     vals.forEach((v, i) => {
       const a1 = a0 + (Math.max(0, v) / total) * Math.PI * 2;
@@ -299,10 +308,10 @@ function chartSvg(ch, w, hh, D, forDoc) {
       const parts = a1 - a0 > Math.PI * 0.9 ? [[a0, (a0 + a1) / 2], [(a0 + a1) / 2, a1]] : [[a0, a1]];
       for (const [b0, b1] of parts) {
         const [x0, y0] = p(R, b0), [x1, y1] = p(R, b1), [x2, y2] = p(r2, b1), [x3, y3] = p(r2, b0);
-        svg.append(sv('path', { d: `M${x0} ${y0} A${R} ${R} 0 0 1 ${x1} ${y1} L${x2} ${y2} A${r2} ${r2} 0 0 0 ${x3} ${y3}Z`, fill: colors[i % colors.length] }));
+        svg.append(sv('path', { d: `M${x0} ${y0} A${R} ${R} 0 0 1 ${x1} ${y1} L${x2} ${y2} A${r2} ${r2} 0 0 0 ${x3} ${y3}Z`, fill: colors[i % colors.length], class: 'g-arc' }));
       }
       const [lx, ly] = p((R + r2) / 2, (a0 + a1) / 2);
-      if (a1 - a0 > 0.3) svg.append(sv('text', { x: lx, y: ly + 4, 'text-anchor': 'middle', 'font-size': 11, fill: '#fff', 'font-weight': 700 }, Math.round(v / total * 100) + '%'));
+      if (a1 - a0 > 0.3) svg.append(sv('text', { x: lx, y: ly + 4, 'text-anchor': 'middle', 'font-size': 11, fill: '#fff', 'font-weight': 700, class: 'g-val' }, Math.round(v / total * 100) + '%'));
       a0 = a1;
     });
     let lx = 10;
@@ -329,16 +338,16 @@ function chartSvg(ch, w, hh, D, forDoc) {
   const n = vals.length, step = pw / n;
   if (ch.type === 'line') {
     const pts = vals.map((v, i) => [L + step * (i + 0.5), yv(v)]);
-    svg.append(sv('polyline', { points: pts.map((q) => q.join(',')).join(' '), fill: 'none', stroke: colors[0], 'stroke-width': 3, 'stroke-linejoin': 'round' }));
+    svg.append(sv('polyline', { points: pts.map((q) => q.join(',')).join(' '), fill: 'none', stroke: colors[0], 'stroke-width': 3, 'stroke-linejoin': 'round', class: 'g-line' }));
     pts.forEach(([x, y], i) => {
-      svg.append(sv('circle', { cx: x, cy: y, r: 4.5, fill: colors[0] }));
-      svg.append(sv('text', { x, y: y - 9, 'text-anchor': 'middle', 'font-size': 10, fill: txt }, fmtNum(vals[i])));
+      svg.append(sv('circle', { cx: x, cy: y, r: 4.5, fill: colors[0], class: 'g-dot' }));
+      svg.append(sv('text', { x, y: y - 9, 'text-anchor': 'middle', 'font-size': 10, fill: txt, class: 'g-val' }, fmtNum(vals[i])));
     });
   } else {
     vals.forEach((v, i) => {
-      const bw = step * 0.62, x = L + step * i + (step - bw) / 2, y = yv(Math.max(v, 0)), y0 = yv(Math.max(min, 0) > 0 ? min : 0);
-      svg.append(sv('rect', { x, y, width: bw, height: Math.max(1, Math.abs(y0 - y)), fill: colors[0], rx: 2 }));
-      svg.append(sv('text', { x: x + bw / 2, y: y - 5, 'text-anchor': 'middle', 'font-size': 10, fill: txt }, fmtNum(v)));
+      const bw = step * 0.62, x = L + step * i + (step - bw) / 2, y = yv(Math.max(v, 0)), y0 = yv(Math.min(v, 0)); // от нуля вверх или вниз
+      svg.append(sv('rect', { x, y, width: bw, height: Math.max(1, Math.abs(y0 - y)), fill: colors[0], rx: 2, class: 'g-bar' + (v < 0 ? ' neg' : '') }));
+      svg.append(sv('text', { x: x + bw / 2, y: y - 5, 'text-anchor': 'middle', 'font-size': 10, fill: txt, class: 'g-val' }, fmtNum(v)));
     });
   }
   labs.forEach((l, i) => svg.append(sv('text', { x: L + step * (i + 0.5), y: H - 10, 'text-anchor': 'middle', 'font-size': fs - 1, fill: mut }, String(l).slice(0, 14))));
@@ -610,6 +619,12 @@ function slideViews() {
   return v;
 }
 
+// Всё, что нужно для рисования слайда; place: блоки, передвинутые вручную
+const fullView = (v, d = doc) => ({
+  ...v, title: d.title, subtitle: d.subtitle, cover: d.cover, footer: d.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks'), custom: !!d.background,
+  place: v.kind === 'section' ? v.section.place : d.place && d.place[v.kind], extra: d.extra && d.extra[v.kind],
+});
+
 const kindLabel = () => {
   const subj = subjectById(doc.subject);
   const k = t('kind.' + doc.kind);
@@ -621,11 +636,10 @@ async function renderPreview() {
   const vs = slideViews();
   pv = Math.max(0, Math.min(pv, vs.length - 1));
   const v = vs[pv];
-  const slide = buildSlide(doc.design, {
-    ...v, title: doc.title, subtitle: doc.subtitle, cover: doc.cover, footer: doc.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks'), custom: !!doc.background,
-  });
+  const view = fullView(v), slide = buildSlide(doc.design, view);
   $('preview').replaceChildren(slide);
   enableInlineEdit(slide, v);
+  enableArrange(slide, v, view);
   renderStrip(vs);
   $('previewLabel').textContent = t('ed.slideOf', { n: pv + 1, total: vs.length });
   $('pvPrev').disabled = pv === 0;
@@ -643,6 +657,7 @@ function enableInlineEdit(slide, v) {
   slide.title = t('ed.clickToEdit');
   slide.addEventListener('click', (e) => {
     if ($('preview').querySelector('.inline-edit')) return;
+    if (e.target.closest('[data-g^="x:"]')) return; // свои элементы правит arrange.js
     const tx = e.target.closest('.tx, .gl');
     if (!tx || tx.classList.contains('kick') || tx.classList.contains('foot')) return;
     const s = v.kind === 'section' ? doc.sections[v.idx] : null;
@@ -661,6 +676,17 @@ function enableInlineEdit(slide, v) {
       box = slide.querySelector('.gl') || tx; rows = Math.max(4, (s.bullets || []).length + 2);
     } else return;
 
+    inlineEditor(box, value, rows, rows === 2, (save, text) => {
+      if (save) { apply(text); changed(); }
+      $('docTitle').value = doc.title || '';
+      $('dpSubtitle').value = doc.subtitle || '';
+      if (tab === 'material') renderMaterial(); else renderPreview();
+    });
+  });
+}
+
+// Поле правки поверх элемента слайда; done(сохранить, текст) вызывается один раз
+function inlineEditor(box, value, rows, enterSaves, done) {
     const host = $('preview');
     const hr = host.getBoundingClientRect(); const br = box.getBoundingClientRect();
     const ta = h('textarea', { class: 'inline-edit', rows, spellcheck: 'true' });
@@ -673,18 +699,13 @@ function enableInlineEdit(slide, v) {
     let closed = false;
     const close = (save) => {
       if (closed) return; closed = true;
-      if (save) { apply(ta.value); changed(); }
-      ta.remove();
-      $('docTitle').value = doc.title || '';
-      $('dpSubtitle').value = doc.subtitle || '';
-      if (tab === 'material') renderMaterial(); else renderPreview();
+      const text = ta.value; ta.remove(); done(save, text);
     };
     ta.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') { ev.preventDefault(); close(false); }
-      else if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey || rows === 2)) { ev.preventDefault(); close(true); }
+      else if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey || enterSaves)) { ev.preventDefault(); close(true); }
     });
     ta.addEventListener('blur', () => close(true));
-  });
 }
 
 // ---------- Лента слайдов под предпросмотром ----------
@@ -707,9 +728,9 @@ function imgToken(src) {
 }
 function histSnap() {
   return JSON.stringify({
-    title: doc.title, subtitle: doc.subtitle,
-    sections: doc.sections.map((s) => ({ ...s, image: s.image ? { ...s.image, src: imgToken(s.image.src) } : null })),
-  });
+    title: doc.title, subtitle: doc.subtitle, design: doc.design, place: doc.place, extra: doc.extra,
+    sections: doc.sections,
+  }, (k, x) => (k === 'src' && typeof x === 'string' ? imgToken(x) : x)); // картинки в истории хранятся один раз
 }
 function histButtons() {
   $('undoBtn').disabled = histPos <= 0;
@@ -723,6 +744,7 @@ function histPush() {
   if (!doc) return;
   clearTimeout(histTimer);
   histTimer = setTimeout(() => {
+    if (!doc) return; // уже вышли на главный экран
     const s = histSnap();
     if (s === hist[histPos]) return;
     hist = hist.slice(0, histPos + 1); hist.push(s);
@@ -733,13 +755,15 @@ function histPush() {
 function histGo(i) {
   if (!doc || i < 0 || i >= hist.length) return;
   clearTimeout(histTimer);
-  const o = JSON.parse(hist[i]);
+  const o = JSON.parse(hist[i], (k, x) => (k === 'src' ? imgById.get(x) || x : x));
   histPos = i;
-  doc.title = o.title; doc.subtitle = o.subtitle;
-  doc.sections = o.sections.map((s) => ({ ...s, image: s.image ? { ...s.image, src: imgById.get(s.image.src) } : null }));
+  doc.title = o.title; doc.subtitle = o.subtitle; doc.place = o.place; doc.extra = o.extra;
+  doc.sections = o.sections;
+  const look = doc.design !== o.design; doc.design = o.design;
   $('docTitle').value = doc.title || '';
   $('dpSubtitle').value = doc.subtitle || '';
   changed(); histButtons();
+  if (look) { syncDesignPanel(); renderCards(); }
   renderMaterial();
 }
 $('undoBtn').addEventListener('click', () => { histFlush(); histGo(histPos - 1); });
@@ -762,9 +786,11 @@ function startPresent(rehearse = false) {
   const noteEl = h('div', { class: 'p-notes hidden' });
   const nextBox = h('div', { class: 'pp-next' });
   const timerEl = h('div', { class: 'pp-timer' }, '00:00');
-  const ppNotes = h('div', { class: 'pp-notes' });
+  const ppNotes = h('div', { class: 'pp-notes' }), stepEl = h('div', { class: 'pp-step' });
+  let now = null; // открытый слайд: какие пункты уже видны (show.js)
+  const syncStep = () => { stepEl.textContent = now.count ? t('pres.step', { n: now.at + 1, total: now.count + 1 }) : ''; };
   const panel = h('div', { class: 'p-pres hidden' },
-    h('div', { class: 'pp-row' }, timerEl, h('span', { class: 'pp-hint' }, t('pres.hint'))),
+    h('div', { class: 'pp-row' }, timerEl, h('span', { class: 'pp-hint' }, t('pres.hint'))), stepEl,
     h('div', { class: 'pp-label' }, t('pres.next')), nextBox,
     h('div', { class: 'pp-label' }, t('notes.label')), ppNotes);
   const ov = h('div', { class: 'present' }, stage, count, noteEl, panel);
@@ -778,21 +804,26 @@ function startPresent(rehearse = false) {
     timerEl.textContent = String(m).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
   }, 1000);
   try { ov.requestFullscreen?.(); } catch { /* не страшно */ }
-  const draw = async () => {
+  const draw = async (back) => {
     const v = vs[i];
-    const slide = buildSlide(doc.design, { ...v, title: doc.title, subtitle: doc.subtitle, cover: doc.cover, footer: doc.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks'), custom: !!doc.background });
+    const slide = buildSlide(doc.design, fullView(v));
     stage.replaceChildren(slide);
+    now = SHOW.live(slide, { full: back || S.live === false }); syncStep();
     stage.className = 'p-stage';
     if (S.transition && S.transition !== 'none') { void stage.offsetWidth; stage.classList.add('tr-' + S.transition); }
     count.textContent = `${i + 1} / ${vs.length}`;
     noteEl.textContent = (v.section && v.section.notes) || '';
     ppNotes.textContent = (v.section && v.section.notes) || t('pres.noNotes');
     const nv = vs[i + 1];
-    if (nv) nextBox.replaceChildren(buildSlide(doc.design, { ...nv, title: doc.title, subtitle: doc.subtitle, cover: doc.cover, footer: doc.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks'), custom: !!doc.background }));
+    if (nv) nextBox.replaceChildren(buildSlide(doc.design, fullView(nv)));
     else nextBox.replaceChildren(h('div', { class: 'pp-end' }, t('pres.end')));
     await setSlideBg(slide, doc.design, bgFor(v) || doc.background, 960, 540, bgKind(v), v.idx || 0);
   };
-  const go = (d) => { const n = i + d; if (n >= 0 && n < vs.length) { lap(); i = n; draw(); } };
+  // Сначала пункты этого слайда, потом следующий слайд. whole (Shift): сразу весь слайд
+  const go = (d, whole) => {
+    if (!whole && S.live !== false && (d > 0 ? now.next() : now.back())) return syncStep();
+    const n = i + d; if (n >= 0 && n < vs.length) { lap(); i = n; draw(d < 0); }
+  };
   const end = () => {
     clearInterval(tick);
     document.removeEventListener('keydown', onKey, true);
@@ -803,11 +834,11 @@ function startPresent(rehearse = false) {
     if (rehearse) showRehearseSummary(vs, times);
   };
   const onKey = (e) => {
-    if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); go(1); }
-    else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); go(-1); }
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); go(1, e.shiftKey); }
+    else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); go(-1, e.shiftKey); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); }
     else if (e.key === 'p' || e.key === 'P' || e.key === 'з' || e.key === 'З') { e.preventDefault(); e.stopPropagation(); panel.classList.toggle('hidden'); }
-    else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); e.stopPropagation(); noteEl.classList.toggle('hidden'); }
+    else if (e.key === 'n' || e.key === 'N' || e.key === 'т' || e.key === 'Т') { e.preventDefault(); e.stopPropagation(); noteEl.classList.toggle('hidden'); }
   };
   const onFs = () => { if (!document.fullscreenElement && ov.isConnected) end(); };
   document.addEventListener('keydown', onKey, true);
@@ -988,7 +1019,7 @@ function buildFilters() {
 
 function projectCard(p) {
   const date = p.updated ? new Date(p.updated).toLocaleDateString(S.lang === 'en' ? 'en-GB' : S.lang) : '';
-  const meta = p.kind === 'cards'
+  const meta = p.exam && EXAM.isDay(p.exam) ? `${examLeft(p.exam)} · ${t('hub.nCards', { n: p.cards })}` : p.kind === 'cards'
     ? t('hub.nCards', { n: p.cards })
     : t('hub.nSections', { n: p.sections }) + (p.cards ? ` · ${t('hub.nCards', { n: p.cards })}` : '');
   const slide = buildSlide(p.design || 'aurora', { kind: 'title', title: p.title, kicker: t('kind.' + p.kind) });
@@ -1276,23 +1307,26 @@ async function autoFillImages(opts = {}) {
     const jobs = [];
     const subject = (target.coverQuery || '').trim();
     const must = mustTokens(subject || target.title);
-    if (!target.cover) jobs.push({ cover: true, q: [subject, target.title].filter(Boolean) });
+    const only = opts.only; // только эти разделы, даже если картинка уже есть
+    if (!target.cover && !only) jobs.push({ cover: true, q: [subject, target.title].filter(Boolean) });
     target.sections.forEach((s, i) => {
-      if (s.image) return;
+      if (only ? !only.includes(s) : s.image) return;
       // Запрос всегда начинается с названия объекта темы: «Maybach Exelero origin», а не просто «origin»
       let base = (s.imageQuery || '').trim();
       if (base && subject && !base.toLowerCase().includes(subject.toLowerCase().split(/\s+/)[0])) base = `${subject} ${base}`;
       const q = [base, `${subject || target.title} ${s.heading}`, subject || target.title].filter(Boolean);
-      jobs.push({ i, q });
+      jobs.push({ i, s, q });
     });
     if (!jobs.length) return 0;
     if (!opts.silent) toast(t('toast.autoStart'));
     const found = await window.api.autoImages(jobs.map((j) => ({ q: j.q, must })));
     let n = 0;
+    opts.onApply?.();
     found.forEach((f, k) => {
       if (!f) return;
       const img = { src: f.src, w: f.w, h: f.h, credit: f.credit };
-      if (jobs[k].cover) target.cover = img; else if (!target.sections[jobs[k].i].image) target.sections[jobs[k].i].image = img;
+      if (only) { if (!target.sections.includes(jobs[k].s)) return; jobs[k].s.image = img; } // правку успели отменить
+      else if (jobs[k].cover) target.cover = img; else if (!target.sections[jobs[k].i].image) target.sections[jobs[k].i].image = img;
       n++;
     });
     if (target === doc) {
@@ -1315,11 +1349,14 @@ $('nCancel').addEventListener('click', () => $('newDialog').close());
 
 // ---------- Редактор ----------
 function openEditor(startTab = 'material') {
+  if (doc.exam) startTab = 'exam';
+  $('examTab').classList.toggle('hidden', !doc.exam);
   selected = 0;
   pv = doc.sections.length ? 1 : 0;
   $('docTitle').value = doc.title || '';
   $('saveState').textContent = doc.id ? t('ed.saved') : '';
   $('designPanel').classList.add('hidden');
+  $('asstBtn').classList.toggle('hidden', doc.kind === 'cards');
   syncDesignPanel();
   setTab(startTab);
   renderMaterial();
@@ -1335,6 +1372,8 @@ function setTab(name) {
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
   $('panel-material').classList.toggle('hidden', name !== 'material');
   $('panel-cards').classList.toggle('hidden', name !== 'cards');
+  $('panel-exam').classList.toggle('hidden', name !== 'exam');
+  if (name === 'exam') renderExam();
 }
 
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
@@ -1579,9 +1618,9 @@ $('pvPrev').addEventListener('click', () => gotoSlide(pv - 1));
 $('pvNext').addEventListener('click', () => gotoSlide(pv + 1));
 
 // --- Поиск картинок ---
-function openImageSearch(target) {
-  imgTarget = target;
-  const q = target === 'background' ? (doc.title || '') : (target.imageQuery || target.heading || doc.title || '');
+function openImageSearch(target, query) {
+  imgTarget = target; // раздел, 'background' или функция, которая получит картинку
+  const q = query || target === 'background' ? (doc.title || '') : (target.imageQuery || target.heading || doc.title || '');
   $('iQuery').value = q;
   $('iResults').replaceChildren();
   $('iStatus').textContent = '';
@@ -1622,7 +1661,8 @@ async function runImageSearch() {
       onclick: () => {
         const image = { src: r.src, w: r.w, h: r.h, credit: r.credit };
         $('imgDialog').close();
-        if (imgTarget === 'background') { doc.background = { src: r.src, w: r.w, h: r.h }; syncDesignPanel(); changed(); renderPreview(); }
+        if (typeof imgTarget === 'function') imgTarget(image);
+        else if (imgTarget === 'background') { doc.background = { src: r.src, w: r.w, h: r.h }; syncDesignPanel(); changed(); renderPreview(); }
         else { imgTarget.image = image; changed(); renderMaterial(); }
       },
     }, h('img', { src: r.src, alt: '' }), h('span', null, r.title))));
@@ -1982,6 +2022,7 @@ function exitStudy() {
   deck = null;
   show('editor');
   renderCards();
+  if (tab === 'exam') renderExam();
 }
 
 $('studyExit').addEventListener('click', exitStudy);
@@ -2093,6 +2134,7 @@ function openSettings() {
   fillSelect($('sDesign'), DESIGNS.offered().map((d) => [d.id, designName(d)]), S.defaultDesign);
   $('sFooter').value = S.footer || '';
   $('sThanks').checked = S.thanks !== false;
+  $('sLive').checked = S.live !== false;
   $('sKey').value = '';
   const sw = $('sAccent');
   sw.replaceChildren(...Object.entries(ACCENTS).map(([id, color]) => {
@@ -2161,7 +2203,7 @@ $('sSave').addEventListener('click', async () => {
       orModel: $('sModelOr').value.trim() || 'openrouter/free',
       customUrl: $('sCustomUrl').value.trim(), customModel: $('sCustomModel').value.trim(),
       lang: $('sLang').value, appTheme: $('sTheme').value, accent, model: $('sModel').value, aiLang: $('sAiLang').value,
-      level: Number($('sLevel').value), defaultDesign: $('sDesign').value, footer: $('sFooter').value.trim(), thanks: $('sThanks').checked,
+      level: Number($('sLevel').value), defaultDesign: $('sDesign').value, footer: $('sFooter').value.trim(), thanks: $('sThanks').checked, live: $('sLive').checked,
     });
     $('settingsDialog').close();
     toast(t('s.saved'));
@@ -2308,6 +2350,45 @@ $('importBtn').addEventListener('click', async () => {
   } catch { fail(t('hub.importFail')); }
 });
 
+// ---------- Тест: вопросы и результат ----------
+// o: close(), again(), answer(вопрос, верно), done() → что показать под результатом
+function quizRun(body, qs, o) {
+  let i = 0; let score = 0;
+  const closeBtn = () => h('button', { class: 'btn ghost', type: 'button', onclick: o.close }, t('quiz.close'));
+  const ask = () => {
+    const q = qs[i];
+    let answered = false;
+    const fb = h('p', { class: 'quiz-fb', role: 'status' });
+    const next = h('button', { class: 'btn primary hidden', type: 'button', onclick: () => { i++; if (i < qs.length) ask(); else done(); } }, i + 1 < qs.length ? t('quiz.next') : t('quiz.finish'));
+    const opts = q.options.map((x, k) => h('button', {
+      class: 'quiz-opt', type: 'button',
+      onclick: () => {
+        if (answered) return;
+        answered = true;
+        if (k === q.correct) score++;
+        o.answer?.(q, k === q.correct);
+        opts.forEach((b, j) => { b.disabled = true; if (j === q.correct) b.classList.add('ok'); else if (j === k) b.classList.add('bad'); });
+        fb.textContent = (k === q.correct ? t('quiz.right') : t('quiz.wrong')) + (q.explain ? '. ' + q.explain : '');
+        next.classList.remove('hidden'); next.focus();
+      },
+    }, x));
+    body.replaceChildren(
+      h('p', { class: 'hint' }, t('quiz.q', { i: i + 1, m: qs.length })),
+      h('p', { class: 'quiz-q' }, q.q),
+      h('div', { class: 'quiz-opts' }, ...opts), fb,
+      h('div', { class: 'dialog-actions' }, closeBtn(), next),
+    );
+  };
+  const done = () => {
+    const extra = o.done?.();
+    body.replaceChildren(
+      h('p', { class: 'quiz-score' }, t('quiz.result', { n: score, m: qs.length })), ...(extra ? [extra] : []),
+      h('div', { class: 'dialog-actions' }, closeBtn(), h('button', { class: 'btn primary', type: 'button', onclick: o.again }, t('quiz.again'))),
+    );
+  };
+  ask();
+}
+
 // ---------- Тест по конспекту ----------
 function openQuiz() {
   if (!doc || !(doc.sections || []).some((s) => (s.bullets || []).length)) return toast(t('quiz.needText'), true);
@@ -2335,43 +2416,11 @@ function openQuiz() {
     body.replaceChildren(h('label', {}, h('span', {}, t('quiz.count')), n), status, h('div', { class: 'dialog-actions' }, closeBtn(), go));
   };
 
-  const run = (qs) => {
-    let i = 0; let score = 0;
-    const ask = () => {
-      const q = qs[i];
-      let answered = false;
-      const fb = h('p', { class: 'quiz-fb' });
-      const next = h('button', { class: 'btn primary hidden', onclick: () => { i++; if (i < qs.length) ask(); else done(); } }, i + 1 < qs.length ? t('quiz.next') : t('quiz.finish'));
-      const opts = q.options.map((o, k) => h('button', {
-        class: 'quiz-opt', type: 'button',
-        onclick: () => {
-          if (answered) return;
-          answered = true;
-          if (k === q.correct) score++;
-          opts.forEach((b, j) => { b.disabled = true; if (j === q.correct) b.classList.add('ok'); else if (j === k) b.classList.add('bad'); });
-          fb.textContent = (k === q.correct ? t('quiz.right') : t('quiz.wrong')) + (q.explain ? '. ' + q.explain : '');
-          next.classList.remove('hidden');
-        },
-      }, o));
-      body.replaceChildren(
-        h('p', { class: 'hint' }, t('quiz.q', { i: i + 1, m: qs.length })),
-        h('p', { class: 'quiz-q' }, q.q),
-        h('div', { class: 'quiz-opts' }, ...opts), fb,
-        h('div', { class: 'dialog-actions' }, closeBtn(), next),
-      );
-    };
-    const done = () => {
-      body.replaceChildren(
-        h('p', { class: 'quiz-score' }, t('quiz.result', { n: score, m: qs.length })),
-        h('div', { class: 'dialog-actions' }, closeBtn(), h('button', { class: 'btn primary', onclick: intro }, t('quiz.again'))),
-      );
-    };
-    ask();
-  };
+  const run = (qs) => quizRun(body, qs, { close: () => dlg.close(), again: intro });
   intro();
   dlg.showModal();
 }
-$('quizBtn').addEventListener('click', openQuiz);
+$('quizBtn').addEventListener('click', () => (doc && doc.exam ? openExamQuiz(null, t('xm.testAll')) : openQuiz()));
 
 async function checkForUpdate() {
   let info = null;
