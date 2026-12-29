@@ -12,7 +12,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .winbtns svg { width: 11px; height: 11px; fill: none; stroke: #fff; stroke-width: 1.1; }
 
 .card { position: absolute; left: 48px; top: 54px; width: 664px; height: 414px; padding: 42px 44px 40px; border-radius: 30px; display: flex; flex-direction: column;
-  background: linear-gradient(150deg, rgba(255, 255, 255, .10), rgba(0, 0, 0, .30) 45%, rgba(0, 0, 0, .42)); backdrop-filter: blur(16px) brightness(.72);
+  background: linear-gradient(150deg, rgba(255, 255, 255, .10), rgba(0, 0, 0, .30) 45%, rgba(0, 0, 0, .42)); backdrop-filter: blur(20px) saturate(1.4) brightness(.72);
   box-shadow: 0 24px 60px rgba(0, 0, 0, .45); }
 /* тонкая светлая кромка стекла */
 .card::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.4px; pointer-events: none;
