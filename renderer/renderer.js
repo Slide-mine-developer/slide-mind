@@ -298,6 +298,7 @@ function chartSvg(ch, w, hh, D, forDoc) {
   if (ch.type === 'doughnut') {
     const total = vals.reduce((a, b) => a + Math.max(0, b), 0) || 1;
     const R = Math.min(W * 0.5, H - 60) / 2, cx = W / 2, cy = (H - 40) / 2 + 5;
+    svg.setAttribute('data-ring', [cx, cy, R, R * 0.58].join());
     let a0 = -Math.PI / 2;
     vals.forEach((v, i) => {
       const a1 = a0 + (Math.max(0, v) / total) * Math.PI * 2;
@@ -307,10 +308,10 @@ function chartSvg(ch, w, hh, D, forDoc) {
       const parts = a1 - a0 > Math.PI * 0.9 ? [[a0, (a0 + a1) / 2], [(a0 + a1) / 2, a1]] : [[a0, a1]];
       for (const [b0, b1] of parts) {
         const [x0, y0] = p(R, b0), [x1, y1] = p(R, b1), [x2, y2] = p(r2, b1), [x3, y3] = p(r2, b0);
-        svg.append(sv('path', { d: `M${x0} ${y0} A${R} ${R} 0 0 1 ${x1} ${y1} L${x2} ${y2} A${r2} ${r2} 0 0 0 ${x3} ${y3}Z`, fill: colors[i % colors.length] }));
+        svg.append(sv('path', { d: `M${x0} ${y0} A${R} ${R} 0 0 1 ${x1} ${y1} L${x2} ${y2} A${r2} ${r2} 0 0 0 ${x3} ${y3}Z`, fill: colors[i % colors.length], class: 'g-arc' }));
       }
       const [lx, ly] = p((R + r2) / 2, (a0 + a1) / 2);
-      if (a1 - a0 > 0.3) svg.append(sv('text', { x: lx, y: ly + 4, 'text-anchor': 'middle', 'font-size': 11, fill: '#fff', 'font-weight': 700 }, Math.round(v / total * 100) + '%'));
+      if (a1 - a0 > 0.3) svg.append(sv('text', { x: lx, y: ly + 4, 'text-anchor': 'middle', 'font-size': 11, fill: '#fff', 'font-weight': 700, class: 'g-val' }, Math.round(v / total * 100) + '%'));
       a0 = a1;
     });
     let lx = 10;
@@ -337,16 +338,16 @@ function chartSvg(ch, w, hh, D, forDoc) {
   const n = vals.length, step = pw / n;
   if (ch.type === 'line') {
     const pts = vals.map((v, i) => [L + step * (i + 0.5), yv(v)]);
-    svg.append(sv('polyline', { points: pts.map((q) => q.join(',')).join(' '), fill: 'none', stroke: colors[0], 'stroke-width': 3, 'stroke-linejoin': 'round' }));
+    svg.append(sv('polyline', { points: pts.map((q) => q.join(',')).join(' '), fill: 'none', stroke: colors[0], 'stroke-width': 3, 'stroke-linejoin': 'round', class: 'g-line' }));
     pts.forEach(([x, y], i) => {
-      svg.append(sv('circle', { cx: x, cy: y, r: 4.5, fill: colors[0] }));
-      svg.append(sv('text', { x, y: y - 9, 'text-anchor': 'middle', 'font-size': 10, fill: txt }, fmtNum(vals[i])));
+      svg.append(sv('circle', { cx: x, cy: y, r: 4.5, fill: colors[0], class: 'g-dot' }));
+      svg.append(sv('text', { x, y: y - 9, 'text-anchor': 'middle', 'font-size': 10, fill: txt, class: 'g-val' }, fmtNum(vals[i])));
     });
   } else {
     vals.forEach((v, i) => {
-      const bw = step * 0.62, x = L + step * i + (step - bw) / 2, y = yv(Math.max(v, 0)), y0 = yv(Math.max(min, 0) > 0 ? min : 0);
-      svg.append(sv('rect', { x, y, width: bw, height: Math.max(1, Math.abs(y0 - y)), fill: colors[0], rx: 2 }));
-      svg.append(sv('text', { x: x + bw / 2, y: y - 5, 'text-anchor': 'middle', 'font-size': 10, fill: txt }, fmtNum(v)));
+      const bw = step * 0.62, x = L + step * i + (step - bw) / 2, y = yv(Math.max(v, 0)), y0 = yv(Math.min(v, 0)); // от нуля вверх или вниз
+      svg.append(sv('rect', { x, y, width: bw, height: Math.max(1, Math.abs(y0 - y)), fill: colors[0], rx: 2, class: 'g-bar' + (v < 0 ? ' neg' : '') }));
+      svg.append(sv('text', { x: x + bw / 2, y: y - 5, 'text-anchor': 'middle', 'font-size': 10, fill: txt, class: 'g-val' }, fmtNum(v)));
     });
   }
   labs.forEach((l, i) => svg.append(sv('text', { x: L + step * (i + 0.5), y: H - 10, 'text-anchor': 'middle', 'font-size': fs - 1, fill: mut }, String(l).slice(0, 14))));
@@ -784,9 +785,11 @@ function startPresent(rehearse = false) {
   const noteEl = h('div', { class: 'p-notes hidden' });
   const nextBox = h('div', { class: 'pp-next' });
   const timerEl = h('div', { class: 'pp-timer' }, '00:00');
-  const ppNotes = h('div', { class: 'pp-notes' });
+  const ppNotes = h('div', { class: 'pp-notes' }), stepEl = h('div', { class: 'pp-step' });
+  let now = null; // открытый слайд: какие пункты уже видны (show.js)
+  const syncStep = () => { stepEl.textContent = now.count ? t('pres.step', { n: now.at + 1, total: now.count + 1 }) : ''; };
   const panel = h('div', { class: 'p-pres hidden' },
-    h('div', { class: 'pp-row' }, timerEl, h('span', { class: 'pp-hint' }, t('pres.hint'))),
+    h('div', { class: 'pp-row' }, timerEl, h('span', { class: 'pp-hint' }, t('pres.hint'))), stepEl,
     h('div', { class: 'pp-label' }, t('pres.next')), nextBox,
     h('div', { class: 'pp-label' }, t('notes.label')), ppNotes);
   const ov = h('div', { class: 'present' }, stage, count, noteEl, panel);
@@ -800,10 +803,11 @@ function startPresent(rehearse = false) {
     timerEl.textContent = String(m).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
   }, 1000);
   try { ov.requestFullscreen?.(); } catch { /* не страшно */ }
-  const draw = async () => {
+  const draw = async (back) => {
     const v = vs[i];
     const slide = buildSlide(doc.design, fullView(v));
     stage.replaceChildren(slide);
+    now = SHOW.live(slide, { full: back || S.live === false }); syncStep();
     stage.className = 'p-stage';
     if (S.transition && S.transition !== 'none') { void stage.offsetWidth; stage.classList.add('tr-' + S.transition); }
     count.textContent = `${i + 1} / ${vs.length}`;
@@ -814,7 +818,11 @@ function startPresent(rehearse = false) {
     else nextBox.replaceChildren(h('div', { class: 'pp-end' }, t('pres.end')));
     await setSlideBg(slide, doc.design, bgFor(v) || doc.background, 960, 540, bgKind(v), v.idx || 0);
   };
-  const go = (d) => { const n = i + d; if (n >= 0 && n < vs.length) { lap(); i = n; draw(); } };
+  // Сначала пункты этого слайда, потом следующий слайд. whole (Shift): сразу весь слайд
+  const go = (d, whole) => {
+    if (!whole && S.live !== false && (d > 0 ? now.next() : now.back())) return syncStep();
+    const n = i + d; if (n >= 0 && n < vs.length) { lap(); i = n; draw(d < 0); }
+  };
   const end = () => {
     clearInterval(tick);
     document.removeEventListener('keydown', onKey, true);
@@ -825,11 +833,11 @@ function startPresent(rehearse = false) {
     if (rehearse) showRehearseSummary(vs, times);
   };
   const onKey = (e) => {
-    if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); go(1); }
-    else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); go(-1); }
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); go(1, e.shiftKey); }
+    else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); go(-1, e.shiftKey); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); }
     else if (e.key === 'p' || e.key === 'P' || e.key === 'з' || e.key === 'З') { e.preventDefault(); e.stopPropagation(); panel.classList.toggle('hidden'); }
-    else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); e.stopPropagation(); noteEl.classList.toggle('hidden'); }
+    else if (e.key === 'n' || e.key === 'N' || e.key === 'т' || e.key === 'Т') { e.preventDefault(); e.stopPropagation(); noteEl.classList.toggle('hidden'); }
   };
   const onFs = () => { if (!document.fullscreenElement && ov.isConnected) end(); };
   document.addEventListener('keydown', onKey, true);
@@ -2120,6 +2128,7 @@ function openSettings() {
   fillSelect($('sDesign'), DESIGNS.offered().map((d) => [d.id, designName(d)]), S.defaultDesign);
   $('sFooter').value = S.footer || '';
   $('sThanks').checked = S.thanks !== false;
+  $('sLive').checked = S.live !== false;
   $('sKey').value = '';
   const sw = $('sAccent');
   sw.replaceChildren(...Object.entries(ACCENTS).map(([id, color]) => {
@@ -2188,7 +2197,7 @@ $('sSave').addEventListener('click', async () => {
       orModel: $('sModelOr').value.trim() || 'openrouter/free',
       customUrl: $('sCustomUrl').value.trim(), customModel: $('sCustomModel').value.trim(),
       lang: $('sLang').value, appTheme: $('sTheme').value, accent, model: $('sModel').value, aiLang: $('sAiLang').value,
-      level: Number($('sLevel').value), defaultDesign: $('sDesign').value, footer: $('sFooter').value.trim(), thanks: $('sThanks').checked,
+      level: Number($('sLevel').value), defaultDesign: $('sDesign').value, footer: $('sFooter').value.trim(), thanks: $('sThanks').checked, live: $('sLive').checked,
     });
     $('settingsDialog').close();
     toast(t('s.saved'));
