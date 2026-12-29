@@ -686,6 +686,7 @@ function enableInlineEdit(slide, v) {
 }
 
 // Поле правки поверх элемента слайда; done(сохранить, текст) вызывается один раз
+let endInline = null; // завершить открытую правку: нужно перед закрытием окна
 function inlineEditor(box, value, rows, enterSaves, done) {
     const host = $('preview');
     const hr = host.getBoundingClientRect(); const br = box.getBoundingClientRect();
@@ -698,7 +699,7 @@ function inlineEditor(box, value, rows, enterSaves, done) {
     ta.focus(); ta.select();
     let closed = false;
     const close = (save) => {
-      if (closed) return; closed = true;
+      if (closed) return; closed = true; endInline = null;
       const text = ta.value; ta.remove(); done(save, text);
     };
     ta.addEventListener('keydown', (ev) => {
@@ -706,6 +707,7 @@ function inlineEditor(box, value, rows, enterSaves, done) {
       else if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey || enterSaves)) { ev.preventDefault(); close(true); }
     });
     ta.addEventListener('blur', () => close(true));
+    endInline = () => { if (ta.isConnected) close(true); };
 }
 
 // ---------- Лента слайдов под предпросмотром ----------
@@ -937,7 +939,7 @@ document.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
   const mod = e.ctrlKey || e.metaKey;
-  if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveNow(); toast(t('toast.saved')); }
+  if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveNow().then((ok) => { if (ok) toast(t('toast.saved')); }); }
   else if (e.key === 'F5') { e.preventDefault(); startPresent(); }
   else if (mod && !typing && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) histGo(histPos + 1); else { histFlush(); histGo(histPos - 1); } }
   else if (mod && !typing && e.key.toLowerCase() === 'y') { e.preventDefault(); histGo(histPos + 1); }
@@ -957,23 +959,45 @@ function changed() {
   histPush();
   updateFactsBar();
   $('saveState').textContent = t('ed.saving');
+  if (doc) saver.mark(doc);
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(saveNow, 700);
+  saveTimer = setTimeout(() => runSave(saver.save), 700);
 }
 
-async function saveNow() {
+const saver = SAVER.make((d) => window.api.saveProject(d));
+async function runSave(save) {
   clearTimeout(saveTimer);
-  if (!doc) return;
   try {
-    const res = await window.api.saveProject(doc);
-    doc.id = res.id;
-    doc.updated = res.updated;
-    $('saveState').textContent = t('ed.saved');
+    await save();
+    if (saver.clean()) $('saveState').textContent = t('ed.saved');
+    return true;
   } catch (e) {
     $('saveState').textContent = t('ed.notSaved');
     fail(e, t('toast.saveFail'));
+    return false;
   }
 }
+// true: на диске последняя версия
+async function saveNow() {
+  if (doc) saver.mark(doc);
+  return runSave(saver.flush);
+}
+
+// Окно закрывается: дописываем открытое поле и всё, что ждало своей очереди. Ответ: '' или текст ошибки
+window.api.onFlush(async () => {
+  try {
+    if (endInline) endInline();
+    document.activeElement?.blur();
+    clearTimeout(saveTimer); // об ошибке спросит главный процесс, второе окно не нужно
+    if (!saver.clean()) $('saveState').textContent = t('ed.saving');
+    await saver.flush();
+    if (doc) $('saveState').textContent = t('ed.saved');
+    return '';
+  } catch (e) {
+    $('saveState').textContent = t('ed.notSaved');
+    return cleanErr(e) || 'error';
+  }
+});
 
 // ---------- Хаб ----------
 async function buildDesignGalleries() {
@@ -1049,7 +1073,7 @@ function projectCard(p) {
       onclick: async (e) => {
         e.stopPropagation();
         if (!confirm(t('confirm.deleteProject', { name: p.title }))) return;
-        await window.api.deleteProject(p.id);
+        try { await window.api.deleteProject(p.id); toast(t('trash.moved')); } catch (err) { fail(err); }
         renderHub();
       },
     }, ico('trash')));
@@ -1070,7 +1094,10 @@ async function renderHub() {
   buildSubjectChips();
   buildDesignGalleries();
   try {
-    projectsCache = await window.api.listProjects();
+    const r = await window.api.listProjects();
+    projectsCache = r.list;
+    $('brokenBar').classList.toggle('hidden', !r.broken);
+    $('brokenText').textContent = t('broken.text', { n: r.broken });
     if (filterTag && !projectsCache.some((p) => (p.tags || []).includes(filterTag))) filterTag = '';
     buildFilters();
     renderProjects();
@@ -1380,7 +1407,16 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
 $('docTitle').addEventListener('input', (e) => { doc.title = e.target.value; changed(); if (tab === 'material') renderPreview(); });
 
 $('backBtn').addEventListener('click', async () => {
-  await saveNow();
+  const left = doc;
+  if (!left) return;
+  saver.mark(left);
+  clearTimeout(saveTimer);
+  try { await saver.flush(); }
+  catch (e) {
+    $('saveState').textContent = t('ed.notSaved');
+    if (!confirm(t('toast.saveFail') + cleanErr(e) + '\n\n' + t('close.back'))) return;
+    saver.drop(left);
+  }
   doc = null;
   renderHub();
 });

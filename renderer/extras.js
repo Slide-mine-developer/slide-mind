@@ -53,7 +53,7 @@ async function convertTo(kind) {
     if (!copy.sections.length) return toast(t('toast.noSections'), true);
     if (kind === 'slides') copy.sections = splitForSlides(copy.sections);
   }
-  await saveNow();
+  if (!(await saveNow())) return; // оригинал не записан: не уходим от него
   doc = copy;
   await saveNow();
   openEditor(kind === 'cards' ? 'cards' : 'material');
@@ -275,7 +275,8 @@ async function exportPng() {
 $('sBackup').addEventListener('click', async () => {
   try {
     const r = await window.api.backupExport();
-    if (r) toast(t('bk.saved', { n: r.n }));
+    if (r && r.broken) infoDialog(t('bk.save'), h('p', {}, t('bk.saved', { n: r.n })), h('p', {}, t('bk.missed', { n: r.broken })));
+    else if (r) toast(t('bk.saved', { n: r.n }));
   } catch (e) { fail(e, t('toast.saveFail')); }
 });
 $('sRestore').addEventListener('click', async () => {
@@ -288,6 +289,31 @@ $('sRestore').addEventListener('click', async () => {
     toast(t('bk.restored', { n: r.added + r.copies, s: r.skipped }));
     refreshCurrentView();
   } catch { fail(t('bk.bad')); }
+});
+
+// ---------- Корзина ----------
+$('brokenOpen').addEventListener('click', () => window.api.openProjectsFolder());
+$('trashBtn').addEventListener('click', async () => {
+  const box = h('div', { class: 'trash-list' });
+  const act = (f) => async () => { try { await f(); } catch (e) { fail(e); } await draw().catch(fail); };
+  const row = (p) => {
+    const name = p.title || t('hub.untitled');
+    return h('div', { class: 'trash-row' },
+      h('div', { class: 'trash-name' }, h('b', { title: name }, name),
+        h('span', {}, t('trash.when', { date: new Date(p.deleted).toLocaleDateString(S.lang === 'en' ? 'en-GB' : S.lang), n: p.left }))),
+      h('button', { class: 'btn small', type: 'button', onclick: act(async () => {
+        const r = await window.api.trashRestore(p.name);
+        toast(t(r.copy ? 'trash.restoredCopy' : 'trash.restored')); renderHub();
+      }) }, t('trash.restore')),
+      h('button', { class: 'btn small ghost', type: 'button', onclick: act(async () => {
+        if (confirm(t('trash.confirm', { name }))) await window.api.trashRemove(p.name);
+      }) }, t('trash.remove')));
+  };
+  const draw = async () => {
+    const list = await window.api.trashList();
+    box.replaceChildren(...(list.length ? list.map(row) : [h('p', {}, t('trash.empty'))]));
+  };
+  try { await draw(); infoDialog(t('trash.title'), h('p', { class: 'hint' }, t('trash.hint')), box); } catch (e) { fail(e); }
 });
 
 // ---------- Подсказки при первом запуске ----------

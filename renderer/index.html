@@ -72,8 +72,12 @@
 
       <div class="sect-row">
         <h2 class="sect-title" data-i18n="hub.projects"></h2>
-        <input id="projSearch" class="search" data-i18n-ph="hub.search">
+        <div class="proj-tools">
+          <input id="projSearch" class="search" data-i18n-ph="hub.search">
+          <button id="trashBtn" class="btn" type="button"><svg class="i"><use href="#i-trash"/></svg><span data-i18n="trash.title"></span></button>
+        </div>
       </div>
+      <div id="brokenBar" class="xm-note hidden" role="status"><span id="brokenText"></span><button id="brokenOpen" class="btn small" type="button" data-i18n="broken.open"></button></div>
       <div id="projects" class="projects"></div>
       <div id="emptyProjects" class="empty hidden">
         <p data-i18n="hub.empty"></p>
@@ -429,6 +433,7 @@
   <script src="show.js"></script>
   <script src="exam.js"></script>
   <script src="templates.js"></script>
+  <script src="saver.js"></script>
   <script src="renderer.js"></script>
   <script src="arrange.js"></script>
   <script src="elements.js"></script>

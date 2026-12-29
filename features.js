@@ -151,15 +151,17 @@ const goodDoc = (d) => !!d && KINDS.includes(d.kind) && Array.isArray(d.sections
 const same = (a, b) => JSON.stringify({ ...a, id: 0, updated: 0 }) === JSON.stringify({ ...b, id: 0, updated: 0 });
 
 // Ничего не затираем: тот же проект пропускаем, изменённый с тем же id кладём рядом под новым id.
-function planRestore(incoming, existing, newId) {
+// busy — id повреждённых файлов: их тоже не перезаписываем.
+function planRestore(incoming, existing, newId, busy = []) {
   const write = [];
   let added = 0, copies = 0, skipped = 0, bad = 0;
   const taken = new Map(existing.map((d) => [d.id, d]));
+  const locked = new Set(busy);
   for (const d of Array.isArray(incoming) ? incoming : []) {
     if (!goodDoc(d)) { bad++; continue; }
     const doc = { ...d, sections: d.sections || [], cards: d.cards || [] };
     if ([...taken.values()].some((e) => same(e, doc))) { skipped++; continue; }
-    if (!/^[\w-]{1,64}$/.test(String(doc.id || '')) || taken.has(doc.id)) { if (taken.has(doc.id)) copies++; else added++; doc.id = newId(); } else added++;
+    if (!/^[\w-]{1,64}$/.test(String(doc.id || '')) || taken.has(doc.id) || locked.has(doc.id)) { if (taken.has(doc.id)) copies++; else added++; doc.id = newId(); } else added++;
     taken.set(doc.id, doc);
     write.push(doc);
   }
@@ -175,4 +177,114 @@ function writeAtomic(file, data) {
   fs.renameSync(tmp, file);
 }
 
-module.exports = { writeAtomic, parsePptx, parseXml, findAll, planRestore };
+// ---------- Проекты на диске ----------
+const validId = (id) => typeof id === 'string' && /^[\w-]{1,64}$/.test(id);
+const items = (x) => x == null || (Array.isArray(x) && x.every((v) => v && typeof v === 'object'));
+const readable = (d) => !!d && typeof d === 'object' && validId(d.id) && items(d.sections) && items(d.cards);
+
+// Читает все проекты по одному; pick оставляет от каждого только нужное. Файлы, которые не открыть, не трогаем, а называем в broken
+function readProjects(dir, pick = (d) => d) {
+  const fs = require('fs'), path = require('path');
+  const list = [], broken = [];
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith('.json')) continue;
+    try {
+      const d = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+      if (!readable(d)) throw new Error('bad project');
+      list.push(pick(d));
+    } catch { broken.push(f); }
+  }
+  return { list, broken };
+}
+
+// Что главный экран знает о проекте
+function projectInfo(d) {
+  return {
+    id: d.id, title: String(d.title || ''), kind: d.kind, subject: d.subject, design: d.design, updated: Number(d.updated) || 0,
+    sections: (d.sections || []).length, cards: (d.cards || []).length, exam: (d.exam && String(d.exam.date || '')) || '',
+    tags: Array.isArray(d.tags) ? d.tags.slice(0, 8).map(String) : [],
+    text: [d.title, ...(d.sections || []).flatMap((s) => [s.heading, ...(s.bullets || [])]), ...(d.cards || []).flatMap((c) => [c.q, c.a])]
+      .filter(Boolean).join(' ').toLowerCase().slice(0, 6000),
+  };
+}
+
+// ---------- Корзина ----------
+// Файл переносится как есть, день удаления записан в имени: «время_id.json»
+const TRASH_DAYS = 30, DAY = 86400000;
+const trashName = (name) => { const m = /^(\d{13})_([\w-]{1,64})\.json$/.exec(String(name)); return m && { at: Number(m[1]), id: m[2] }; };
+const trashFile = (trash, name) => {
+  if (!trashName(name)) throw new Error('Invalid trash item');
+  return require('path').join(trash, name);
+};
+
+function trashProject(dir, trash, id, now = Date.now()) {
+  const fs = require('fs'), path = require('path');
+  if (!validId(id)) throw new Error('Invalid project id');
+  const from = path.join(dir, id + '.json');
+  if (!fs.existsSync(from)) return null; // уже удалён
+  fs.mkdirSync(trash, { recursive: true });
+  let at = now;
+  while (fs.existsSync(path.join(trash, `${at}_${id}.json`))) at++;
+  const name = `${at}_${id}.json`;
+  fs.renameSync(from, path.join(trash, name));
+  return name;
+}
+
+function purgeTrash(trash, now = Date.now()) {
+  const fs = require('fs');
+  if (!fs.existsSync(trash)) return 0;
+  let n = 0;
+  for (const f of fs.readdirSync(trash)) {
+    const m = trashName(f);
+    if (!m || now - m.at < TRASH_DAYS * DAY) continue;
+    try { fs.rmSync(trashFile(trash, f)); n++; } catch { /* файл занят: удалим в другой раз */ }
+  }
+  return n;
+}
+
+function listTrash(trash, now = Date.now()) {
+  const fs = require('fs');
+  if (!fs.existsSync(trash)) return [];
+  return fs.readdirSync(trash).filter(trashName).map((name) => {
+    const { at } = trashName(name);
+    let d = null;
+    try { d = JSON.parse(fs.readFileSync(trashFile(trash, name), 'utf8')); } catch { /* показываем без названия */ }
+    return { name, title: String((d && d.title) || ''), kind: KINDS.includes(d && d.kind) ? d.kind : '', deleted: at, left: Math.max(1, Math.ceil((at + TRASH_DAYS * DAY - now) / DAY)) };
+  }).sort((a, b) => b.deleted - a.deleted);
+}
+
+// Если место занято проектом с тем же id, возвращаем рядом под новым id
+function restoreProject(dir, trash, name, newId) {
+  const fs = require('fs'), path = require('path');
+  const from = trashFile(trash, name), { id } = trashName(name), to = path.join(dir, id + '.json');
+  if (!fs.existsSync(to)) { fs.renameSync(from, to); return { id, copy: false }; }
+  const d = JSON.parse(fs.readFileSync(from, 'utf8'));
+  d.id = newId();
+  writeAtomic(path.join(dir, d.id + '.json'), JSON.stringify(d));
+  fs.rmSync(from);
+  return { id: d.id, copy: true };
+}
+
+const removeTrash = (trash, name) => require('fs').rmSync(trashFile(trash, name), { force: true });
+
+// ---------- Закрытие окна ----------
+// flush() досохраняет и возвращает '' или текст ошибки. Ошибка или нет ответа за ms: решает пользователь,
+// ask(ошибка или null, signal) возвращает true, если закрыть всё равно. Итог: можно ли закрывать
+async function finishBeforeClose({ flush, ask, ms }) {
+  let timer;
+  const saving = Promise.resolve().then(flush).then((x) => x || '', (e) => String((e && e.message) || e || 'error'));
+  const err = await Promise.race([saving, new Promise((ok) => { timer = setTimeout(ok, ms, null); })]);
+  clearTimeout(timer);
+  if (err === '') return true;
+  const ctl = new AbortController();
+  // Медленное сохранение успело закончиться, пока висел вопрос: он больше не нужен
+  const late = new Promise((ok) => { if (err === null) saving.then((x) => { if (x === '') ok('late'); }); });
+  const res = await Promise.race([ask(err, ctl.signal), late]);
+  if (res === 'late') { ctl.abort(); return true; }
+  return !!res;
+}
+
+module.exports = {
+  writeAtomic, parsePptx, parseXml, findAll, planRestore, validId, readProjects, projectInfo,
+  trashProject, purgeTrash, listTrash, restoreProject, removeTrash, finishBeforeClose,
+};

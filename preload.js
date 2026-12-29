@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('api', {
   loadProject: call('proj:load'),
   saveProject: call('proj:save'),
   deleteProject: call('proj:delete'),
+  trashList: call('trash:list'), trashRestore: call('trash:restore'), trashRemove: call('trash:remove'),
+  onFlush: (save) => ipcRenderer.on('app:flush', async (_e, id) => ipcRenderer.send('app:flushed', id, await save())),
   openProjectsFolder: call('app:openProjects'),
   pickImage: call('img:pick'),
   autoImages: (list) => ipcRenderer.invoke('img:auto', list),
