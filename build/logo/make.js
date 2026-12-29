@@ -33,11 +33,6 @@ app.whenReady().then(async () => {
   const store = (f) => at('build', 'appx', f);
   save(await icon(150), store('Square150x150Logo.png')); save(await icon(44), store('Square44x44Logo.png')); save(await icon(50), store('StoreLogo.png')); save(await icon(150, 310, 150), store('Wide310x150Logo.png'));
 
-  // Фон окна установщика: место логотипа закрашиваем соседними точками и рисуем поверх
-  const bg = at('build', 'setup-ui', 'bg.png'), old = JSON.stringify('data:image/png;base64,' + fs.readFileSync(bg).toString('base64'));
-  save(await draw(1520, 1024, `g.drawImage(await pic(${old}),0,0);
-    const x0=178,x1=318,y0=186,hh=140,d=g.getImageData(x0,y0,x1-x0+1,hh),wd=x1-x0+1;
-    for(let y=0;y<hh;y++)for(let x=1;x<wd-1;x++)for(let c=0;c<3;c++){const a=d.data[(y*wd)*4+c],b=d.data[(y*wd+wd-1)*4+c];d.data[(y*wd+x)*4+c]=Math.round(a+(b-a)*x/(wd-1))}
-    g.putImageData(d,x0,y0);g.drawImage(await pic(${uri(svg())}),184,192,128,128)`), bg);
+  // Логотип есть и на фоне окна установщика: после смены запустите npx electron build/setup-ui/make-bg.js
   console.log('logo ok'); app.exit(0);
 }).catch((e) => { console.error(e); app.exit(1); });
