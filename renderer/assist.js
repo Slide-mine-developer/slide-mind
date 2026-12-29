@@ -23,7 +23,7 @@ function asstRow(plan, o, i, redraw) {
   else if (o.op === 'add') {
     title = t('as.r.add', { n: o.after }); will = [after, sec(o.section, o.after - 1)];
     if (o.section.notes) more.push([t('as.f.notes'), o.section.notes]);
-    if (o.section.imageQuery) more.push([t('as.f.photo'), t('as.photoLater')]);
+    if (o.section.imageQuery) more.push([t('as.photo'), t('as.photoLater')]);
   } else {
     const s = doc.sections[o.n - 2]; was = [doc, sec(s, o.n - 2)];
     if (o.op === 'delete') title = t('as.r.delete', { n: o.n });
