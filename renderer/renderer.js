@@ -619,9 +619,9 @@ function slideViews() {
 }
 
 // Всё, что нужно для рисования слайда; place: блоки, передвинутые вручную
-const fullView = (v) => ({
-  ...v, title: doc.title, subtitle: doc.subtitle, cover: doc.cover, footer: doc.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks'), custom: !!doc.background,
-  place: v.kind === 'section' ? v.section.place : doc.place && doc.place[v.kind], extra: doc.extra && doc.extra[v.kind],
+const fullView = (v, d = doc) => ({
+  ...v, title: d.title, subtitle: d.subtitle, cover: d.cover, footer: d.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks'), custom: !!d.background,
+  place: v.kind === 'section' ? v.section.place : d.place && d.place[v.kind], extra: d.extra && d.extra[v.kind],
 });
 
 const kindLabel = () => {
@@ -727,7 +727,7 @@ function imgToken(src) {
 }
 function histSnap() {
   return JSON.stringify({
-    title: doc.title, subtitle: doc.subtitle, place: doc.place, extra: doc.extra,
+    title: doc.title, subtitle: doc.subtitle, design: doc.design, place: doc.place, extra: doc.extra,
     sections: doc.sections,
   }, (k, x) => (k === 'src' && typeof x === 'string' ? imgToken(x) : x)); // картинки в истории хранятся один раз
 }
@@ -757,9 +757,11 @@ function histGo(i) {
   histPos = i;
   doc.title = o.title; doc.subtitle = o.subtitle; doc.place = o.place; doc.extra = o.extra;
   doc.sections = o.sections;
+  const look = doc.design !== o.design; doc.design = o.design;
   $('docTitle').value = doc.title || '';
   $('dpSubtitle').value = doc.subtitle || '';
   changed(); histButtons();
+  if (look) { syncDesignPanel(); renderCards(); }
   renderMaterial();
 }
 $('undoBtn').addEventListener('click', () => { histFlush(); histGo(histPos - 1); });
@@ -1296,23 +1298,26 @@ async function autoFillImages(opts = {}) {
     const jobs = [];
     const subject = (target.coverQuery || '').trim();
     const must = mustTokens(subject || target.title);
-    if (!target.cover) jobs.push({ cover: true, q: [subject, target.title].filter(Boolean) });
+    const only = opts.only; // только эти разделы, даже если картинка уже есть
+    if (!target.cover && !only) jobs.push({ cover: true, q: [subject, target.title].filter(Boolean) });
     target.sections.forEach((s, i) => {
-      if (s.image) return;
+      if (only ? !only.includes(s) : s.image) return;
       // Запрос всегда начинается с названия объекта темы: «Maybach Exelero origin», а не просто «origin»
       let base = (s.imageQuery || '').trim();
       if (base && subject && !base.toLowerCase().includes(subject.toLowerCase().split(/\s+/)[0])) base = `${subject} ${base}`;
       const q = [base, `${subject || target.title} ${s.heading}`, subject || target.title].filter(Boolean);
-      jobs.push({ i, q });
+      jobs.push({ i, s, q });
     });
     if (!jobs.length) return 0;
     if (!opts.silent) toast(t('toast.autoStart'));
     const found = await window.api.autoImages(jobs.map((j) => ({ q: j.q, must })));
     let n = 0;
+    opts.onApply?.();
     found.forEach((f, k) => {
       if (!f) return;
       const img = { src: f.src, w: f.w, h: f.h, credit: f.credit };
-      if (jobs[k].cover) target.cover = img; else if (!target.sections[jobs[k].i].image) target.sections[jobs[k].i].image = img;
+      if (only) { if (!target.sections.includes(jobs[k].s)) return; jobs[k].s.image = img; } // правку успели отменить
+      else if (jobs[k].cover) target.cover = img; else if (!target.sections[jobs[k].i].image) target.sections[jobs[k].i].image = img;
       n++;
     });
     if (target === doc) {
@@ -1340,6 +1345,7 @@ function openEditor(startTab = 'material') {
   $('docTitle').value = doc.title || '';
   $('saveState').textContent = doc.id ? t('ed.saved') : '';
   $('designPanel').classList.add('hidden');
+  $('asstBtn').classList.toggle('hidden', doc.kind === 'cards');
   syncDesignPanel();
   setTab(startTab);
   renderMaterial();

@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('api', {
   generate: call('ai:generate'),
   generateCards: call('ai:cards'),
   rewrite: call('ai:rewrite'),
+  assist: call('ai:assist'),
   quiz: call('ai:quiz'),
   speakerNotes: call('ai:notes'),
   readTextFile: call('file:readText'),
