@@ -922,3 +922,30 @@ dialog::backdrop, dialog.info-dlg::backdrop { background: rgba(42, 29, 19, .55);
 .mv-gx { top: 0; bottom: 0; width: 2px; margin-left: -1px; } .mv-gy { left: 0; right: 0; height: 2px; margin-top: -1px; }
 .mv-on, .mv-on * { cursor: grabbing !important; user-select: none; }
 .mv-on .mv-back { display: none; }
+
+/* ---------- Панель своих элементов (elements.js) ---------- */
+.slide .thin::after { content: ""; position: absolute; inset: -8px; }
+.mv-frame.sides .mv-n, .mv-frame.sides .mv-s { display: none; }
+.el-bar { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 38px; margin-top: 10px; }
+.el-bar.hidden { display: none; }
+.el-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; height: 34px; padding: 0 8px; border: 0; border-radius: 9px; background: transparent; color: var(--text); font: 600 13.5px/1 var(--font); cursor: pointer; }
+.el-btn:hover, .el-btn[aria-expanded="true"] { background: var(--brand-soft); }
+.el-btn.on { background: var(--brand-soft); box-shadow: inset 0 0 0 2px var(--brand); }
+.el-btn svg { width: 19px; height: 19px; flex: none; }
+.el-a { font-size: 17px; }
+.el-num { min-width: 22px; text-align: center; font: 600 13px/1 var(--font); color: var(--muted); }
+.el-sep { width: 1px; height: 20px; margin: 0 3px; background: var(--line); }
+.el-dot { width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(128, 128, 128, .65); }
+.el-btn .el-dot { display: block; } .el-btn:has(.el-dot) { min-width: 28px; padding: 0; }
+.el-color { width: 30px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; }
+.el-color.on { box-shadow: 0 0 0 2px var(--brand); }
+.el-al { display: flex; flex-direction: column; gap: 3px; width: 16px; align-items: flex-start; } .el-al.center { align-items: center; } .el-al.right { align-items: flex-end; }
+.el-al i { height: 2px; width: 16px; background: currentColor; border-radius: 1px; } .el-al i:nth-child(2) { width: 10px; } .el-al i:nth-child(3) { width: 13px; }
+.el-layer { position: relative; width: 18px; height: 18px; }
+.el-layer i { position: absolute; width: 11px; height: 11px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 3px; left: 0; top: 0; }
+.el-layer i:last-child { left: 7px; top: 7px; background: currentColor; } .el-layer.up i:first-child { background: currentColor; } .el-layer.up i:last-child { background: none; }
+.el-copy { position: relative; width: 17px; height: 18px; } .el-copy i { position: absolute; width: 11px; height: 13px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 3px; left: 0; top: 0; background: var(--bg); } .el-copy i:last-child { left: 5px; top: 5px; }
+.el-pop { position: absolute; z-index: 30; top: 100%; left: 0; margin-top: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: var(--shadow-lg); }
+.el-pop.grid { display: grid; grid-template-columns: repeat(7, 36px); gap: 2px; } .el-pop.icons { grid-template-columns: repeat(11, 36px); }
+.el-pop.grid .el-btn { width: 36px; height: 36px; padding: 0; } .el-pop.grid svg { width: 22px; height: 22px; }
+.el-pop.list { display: flex; gap: 8px; }

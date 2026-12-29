@@ -186,6 +186,8 @@ function opNode(o, D) {
     if (o.k === 'hit') return place(h('div', { class: 'gl op' }), o.x, o.y, o.w, o.h);
     const e = place(h('div', {}), o.x, o.k === 'l' ? o.y - o.pt / 144 : o.y, o.w, o.k === 'l' ? o.pt / 72 : o.h);
     e.style.background = DESIGNS.css(o.c, o.a);
+    if (o.k === 'v') e.style.clipPath = `polygon(${o.pts.map(([x, y]) => `${(x * 100).toFixed(2)}% ${(y * 100).toFixed(2)}%`).join(',')})`;
+    if (o.thin) e.className = 'thin';
     if (o.k === 'o') e.style.borderRadius = '50%'; else if (o.r) e.style.borderRadius = cq(o.r);
     return e;
   };
@@ -619,7 +621,7 @@ function slideViews() {
 // Всё, что нужно для рисования слайда; place: блоки, передвинутые вручную
 const fullView = (v) => ({
   ...v, title: doc.title, subtitle: doc.subtitle, cover: doc.cover, footer: doc.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks'), custom: !!doc.background,
-  place: v.kind === 'section' ? v.section.place : doc.place && doc.place[v.kind],
+  place: v.kind === 'section' ? v.section.place : doc.place && doc.place[v.kind], extra: doc.extra && doc.extra[v.kind],
 });
 
 const kindLabel = () => {
@@ -654,6 +656,7 @@ function enableInlineEdit(slide, v) {
   slide.title = t('ed.clickToEdit');
   slide.addEventListener('click', (e) => {
     if ($('preview').querySelector('.inline-edit')) return;
+    if (e.target.closest('[data-g^="x:"]')) return; // свои элементы правит arrange.js
     const tx = e.target.closest('.tx, .gl');
     if (!tx || tx.classList.contains('kick') || tx.classList.contains('foot')) return;
     const s = v.kind === 'section' ? doc.sections[v.idx] : null;
@@ -672,6 +675,17 @@ function enableInlineEdit(slide, v) {
       box = slide.querySelector('.gl') || tx; rows = Math.max(4, (s.bullets || []).length + 2);
     } else return;
 
+    inlineEditor(box, value, rows, rows === 2, (save, text) => {
+      if (save) { apply(text); changed(); }
+      $('docTitle').value = doc.title || '';
+      $('dpSubtitle').value = doc.subtitle || '';
+      if (tab === 'material') renderMaterial(); else renderPreview();
+    });
+  });
+}
+
+// Поле правки поверх элемента слайда; done(сохранить, текст) вызывается один раз
+function inlineEditor(box, value, rows, enterSaves, done) {
     const host = $('preview');
     const hr = host.getBoundingClientRect(); const br = box.getBoundingClientRect();
     const ta = h('textarea', { class: 'inline-edit', rows, spellcheck: 'true' });
@@ -684,18 +698,13 @@ function enableInlineEdit(slide, v) {
     let closed = false;
     const close = (save) => {
       if (closed) return; closed = true;
-      if (save) { apply(ta.value); changed(); }
-      ta.remove();
-      $('docTitle').value = doc.title || '';
-      $('dpSubtitle').value = doc.subtitle || '';
-      if (tab === 'material') renderMaterial(); else renderPreview();
+      const text = ta.value; ta.remove(); done(save, text);
     };
     ta.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') { ev.preventDefault(); close(false); }
-      else if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey || rows === 2)) { ev.preventDefault(); close(true); }
+      else if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey || enterSaves)) { ev.preventDefault(); close(true); }
     });
     ta.addEventListener('blur', () => close(true));
-  });
 }
 
 // ---------- Лента слайдов под предпросмотром ----------
@@ -718,9 +727,9 @@ function imgToken(src) {
 }
 function histSnap() {
   return JSON.stringify({
-    title: doc.title, subtitle: doc.subtitle, place: doc.place,
-    sections: doc.sections.map((s) => ({ ...s, image: s.image ? { ...s.image, src: imgToken(s.image.src) } : null })),
-  });
+    title: doc.title, subtitle: doc.subtitle, place: doc.place, extra: doc.extra,
+    sections: doc.sections,
+  }, (k, x) => (k === 'src' && typeof x === 'string' ? imgToken(x) : x)); // картинки в истории хранятся один раз
 }
 function histButtons() {
   $('undoBtn').disabled = histPos <= 0;
@@ -744,10 +753,10 @@ function histPush() {
 function histGo(i) {
   if (!doc || i < 0 || i >= hist.length) return;
   clearTimeout(histTimer);
-  const o = JSON.parse(hist[i]);
+  const o = JSON.parse(hist[i], (k, x) => (k === 'src' ? imgById.get(x) || x : x));
   histPos = i;
-  doc.title = o.title; doc.subtitle = o.subtitle; doc.place = o.place;
-  doc.sections = o.sections.map((s) => ({ ...s, image: s.image ? { ...s.image, src: imgById.get(s.image.src) } : null }));
+  doc.title = o.title; doc.subtitle = o.subtitle; doc.place = o.place; doc.extra = o.extra;
+  doc.sections = o.sections;
   $('docTitle').value = doc.title || '';
   $('dpSubtitle').value = doc.subtitle || '';
   changed(); histButtons();
@@ -1590,9 +1599,9 @@ $('pvPrev').addEventListener('click', () => gotoSlide(pv - 1));
 $('pvNext').addEventListener('click', () => gotoSlide(pv + 1));
 
 // --- Поиск картинок ---
-function openImageSearch(target) {
-  imgTarget = target;
-  const q = target === 'background' ? (doc.title || '') : (target.imageQuery || target.heading || doc.title || '');
+function openImageSearch(target, query) {
+  imgTarget = target; // раздел, 'background' или функция, которая получит картинку
+  const q = query || target === 'background' ? (doc.title || '') : (target.imageQuery || target.heading || doc.title || '');
   $('iQuery').value = q;
   $('iResults').replaceChildren();
   $('iStatus').textContent = '';
@@ -1633,7 +1642,8 @@ async function runImageSearch() {
       onclick: () => {
         const image = { src: r.src, w: r.w, h: r.h, credit: r.credit };
         $('imgDialog').close();
-        if (imgTarget === 'background') { doc.background = { src: r.src, w: r.w, h: r.h }; syncDesignPanel(); changed(); renderPreview(); }
+        if (typeof imgTarget === 'function') imgTarget(image);
+        else if (imgTarget === 'background') { doc.background = { src: r.src, w: r.w, h: r.h }; syncDesignPanel(); changed(); renderPreview(); }
         else { imgTarget.image = image; changed(); renderMaterial(); }
       },
     }, h('img', { src: r.src, alt: '' }), h('span', null, r.title))));

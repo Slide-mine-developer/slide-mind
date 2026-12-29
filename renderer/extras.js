@@ -22,7 +22,7 @@ function splitForSlides(sections) {
     const b = s.bullets || [];
     if (b.length <= 4) { out.push(s); continue; }
     for (let i = 0; i < b.length; i += 4) {
-      out.push({ ...s, heading: i ? `${s.heading} (${i / 4 + 1})` : s.heading, bullets: b.slice(i, i + 4), layout: '', place: undefined, image: i ? null : s.image, stats: i ? [] : s.stats, chart: i ? null : s.chart, notes: i ? '' : s.notes });
+      out.push({ ...s, heading: i ? `${s.heading} (${i / 4 + 1})` : s.heading, bullets: b.slice(i, i + 4), layout: '', place: undefined, extra: i ? undefined : s.extra, image: i ? null : s.image, stats: i ? [] : s.stats, chart: i ? null : s.chart, notes: i ? '' : s.notes });
     }
   }
   return out;
@@ -68,9 +68,10 @@ function collectSources() {
     if (credit) out.add(im.title && !credit.includes(im.title) ? `${String(im.title).slice(0, 80)} (${credit})` : credit);
   };
   addImg(doc.cover); addImg(doc.background);
+  for (const e of Object.values(doc.extra || {}).flat()) addImg(e.img);
   for (const s of doc.sections) {
     if (s.sources) continue;
-    addImg(s.image);
+    addImg(s.image); for (const e of s.extra || []) addImg(e.img);
     const txt = [s.heading, ...(s.bullets || []), s.notes].join(' ');
     for (const m of txt.match(/https?:\/\/[^\s<>"«»]+/g) || []) out.add(m.replace(/[.,;:!?)\]]+$/, ''));
   }

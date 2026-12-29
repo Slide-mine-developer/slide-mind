@@ -177,6 +177,7 @@
 
     // ----- Обложка и последний слайд -----
     if (v.kind !== 'section') {
+      ops.pal = { ...(D.f || D.k), ink: D.cover.c, mut: D.cover.sub, acc2: D.c.accent2 };
       const thanks = v.kind === 'thanks', K = D.cover, photo = !thanks && v.cover;
       let { x, y, w, h, al = 'left' } = K;
       if (v.custom) box(0, 0, 10, 5.625, K.bg || D.k.bg, { a: 0.72 });
@@ -194,6 +195,7 @@
     }
 
     // ----- Обычный слайд -----
+    ops.pal = { ...C, acc2: D.c.accent2 };
     if (loud) art('loud', 0, 0, 10, 5.625, { bg: true });
     if (v.custom) box(0.3, 0.25, 9.4, 4.85, C.bg, { a: 0.92, r: 0.08 });
     const image = s.image && ['split', 'band', 'circle'].includes(L.type) ? s.image : null;
@@ -506,16 +508,60 @@
     const top = done.filter((k) => !ops.some((o) => o.g === k && o.k === 'i'));
     return top.length ? [...ops.filter((o) => !top.includes(o.g)), ...top.flatMap((k) => ops.filter((o) => o.g === k))] : ops;
   }
-  // Готовый слайд: раскладка шаблона и поверх неё сдвиги, сделанные именно в этом шаблоне
+  // ---------- Свои элементы: надписи, фигуры, иконки, картинки ----------
+  // Хранятся в section.extra (для обложки и последнего слайда в doc.extra.title и doc.extra.thanks):
+  // { id, t: text|shape|icon|img, x, y, w, h, c: цвет палитры или RRGGBB, back, ... }. Цвет палитры меняется вместе с шаблоном.
+  const star = Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 0.21 : 0.5, a = -Math.PI / 2 + (i * Math.PI) / 5; return [0.5 + r * Math.cos(a), 0.5 + r * Math.sin(a)]; });
+  const SHAPES = { arrow: [[0, 0.3], [0.62, 0.3], [0.62, 0], [1, 0.5], [0.62, 1], [0.62, 0.7], [0, 0.7]], triangle: [[0.5, 0], [1, 1], [0, 1]], star };
+  function textHeight(s, w, pt, font, b, lh) {
+    let n = linesOf(s, w - 0.05, pt, font, b);
+    if (!Number.isFinite(n)) n = s.split('\n').reduce((q, p) => q + Math.ceil(widthOf(p, pt, font, b) / Math.max(0.2, w - 0.05)) + 1, 0); // слово шире рамки переносится по буквам
+    return (n * pt * lh) / 72 + 0.002;
+  }
+  function extraOps(D, list, pal, S) {
+    const res = { back: [], front: [] }, num = (q, d) => (Number.isFinite(q) ? q : d);
+    for (const e of (Array.isArray(list) ? list : []).slice(0, 60)) {
+      if (!e || !/^[a-z0-9]{1,12}$/i.test(e.id)) continue;
+      const g = 'x:' + e.id, col = (d) => (/^[0-9A-F]{6}$/.test(e.c) ? e.c : pal[e.c] || pal[d]), to = res[e.back ? 'back' : 'front'];
+      const thin = e.t === 'shape' ? 0.03 : 0.2, w = lim(num(e.w, 2), thin, 10), h = lim(num(e.h, 1), thin, 5.625), x = lim(num(e.x, 1), 0, 10 - w), y = lim(num(e.y, 1), 0, 5.625 - h);
+      if (e.t === 'text') {
+        const s = String(e.s || '').slice(0, 2000).trim(), size = lim(num(e.size, 20), 6, 120), font = D.font.body, lh = 1.25; if (!s) continue;
+        const th = Math.min(5.625, textHeight(s, w, size, font, !!e.b, lh)), ty = lim(num(e.y, 1), 0, 5.625 - th);
+        const auto = !e.c || e.c === 'ink'; // обычный цвет текста на полосе шаблона другой
+        to.push({ k: 't', s, x, y: ty, w, h: th, size, c: auto && S && ty + th / 2 < S.h ? S.on : col('ink'), font, b: !!e.b, al: ['center', 'right'].includes(e.al) ? e.al : 'left', va: 'top', it: false, lh, mul: lh / (FH[font] || 1.2), role: 'free', g });
+      } else if (e.t === 'icon') {
+        const d = Math.min(w, h); if (IC.PATHS[e.ic]) to.push({ k: 'p', ic: e.ic, x, y, w: d, h: d, c: col('acc'), pt: Math.max(1, d * 2.7), g });
+      } else if (e.t === 'img') {
+        const im = e.img; if (!im || !/^data:image\//.test(im.src)) continue;
+        to.push({ k: 'i', img: { src: im.src, w: num(im.w, 4), h: num(im.h, 3) }, x, y, w, h, g });
+        const credit = String(im.credit || '').slice(0, 200), ch = Math.min(0.22, h);
+        if (credit) to.push({ k: 'r', x, y: y + h - ch, w, h: ch, c: '000000', a: 0.5, r: 0, g }, { k: 't', s: credit, x: x + 0.06, y: y + h - ch, w: Math.max(0.1, w - 0.12), h: ch, size: fit(credit, w - 0.17, ch, 8, 6, D.font.body, false, 1.25), c: 'FFFFFF', font: D.font.body, b: false, al: 'left', va: 'middle', it: false, lh: 1.25, mul: 1.25 / (FH[D.font.body] || 1.2), role: 'foot', g });
+      } else if (e.t === 'shape') {
+        const c = col('acc'), at = { x, y, w, h, c, a: 1, g };
+        if (SHAPES[e.sh]) to.push({ k: 'v', pts: SHAPES[e.sh], ...at });
+        else if (e.sh === 'oval') to.push({ k: 'o', ...at });
+        else to.push({ k: 'r', ...at, r: e.sh === 'round' ? Math.min(w, h) * 0.18 : 0, ...(Math.min(w, h) < 0.12 ? { thin: true } : {}) });
+      }
+    }
+    return res;
+  }
+  // Готовый слайд: раскладка шаблона, сдвиги, сделанные именно в этом шаблоне, и свои элементы
   function compose(D, v) {
-    const ops = build(D, v), place = v.place && v.place[D.id];
-    return place && typeof place === 'object' ? arrange(ops, place) : ops;
+    const base = build(D, v), place = v.place && v.place[D.id], ops = place && typeof place === 'object' ? arrange(base, place) : base;
+    const list = v.kind === 'section' ? v.section && v.section.extra : v.extra;
+    ops.pal = base.pal;
+    if (!Array.isArray(list) || !list.length) return ops;
+    const own = extraOps(D, list, base.pal, base.strip), i = ops.findIndex((o) => o.g || o.k === 'hit'), at = i < 0 ? ops.length : i;
+    const all = [...ops.slice(0, at), ...own.back, ...ops.slice(at), ...own.front]; // «под текстом» значит над фоном шаблона
+    all.pal = base.pal;
+    return all;
   }
 
   for (const d of DS.LIST) d.old = true; // прежние шаблоны остаются только для готовых проектов
   DS.LIST.unshift(...NEW);
   DS.compose = compose;
   DS.groupsOf = groupsOf;
+  DS.SHAPES = SHAPES;
   // Что предлагать в списках: прежний шаблон виден, только если он уже выбран
   DS.offered = (cur) => DS.LIST.filter((d) => !d.old || d.id === cur);
   DS.fresh = (id) => { const d = DS.LIST.find((x) => x.id === id); return !d ? NEW[0].id : !d.old ? d.id : (d.ny && NEW.find((x) => x.id === 'd-' + id.replace('-', '')) || NEW[0]).id; };

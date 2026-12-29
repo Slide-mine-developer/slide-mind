@@ -215,6 +215,7 @@ function drawOps(pres, slide, D, view) {
     } else if (o.k === 'r') {
       slide.addShape(o.r ? pres.ShapeType.roundRect : pres.ShapeType.rect, { ...at, fill: { color: o.c, transparency: Math.round((1 - o.a) * 100) }, line: none, ...(o.r ? { rectRadius: o.r } : {}) });
     } else if (o.k === 'o') slide.addShape(pres.ShapeType.ellipse, { ...at, fill: { color: o.c }, line: none });
+    else if (o.k === 'v') slide.addShape(pres.ShapeType.custGeom, { ...at, points: [...o.pts.map(([x, y], i) => ({ x: x * o.w, y: y * o.h, ...(i ? {} : { moveTo: true }) })), { close: true }], fill: { color: o.c }, line: none });
     else if (o.k === 'l') slide.addShape(pres.ShapeType.line, { ...at, line: { color: o.c, width: o.pt } });
     else if (o.k === 'c') drawChart(pres, slide, D, o.chart, o.x, o.y, o.w, o.h, true);
     else if (o.k === 'p') slide.addShape(pres.ShapeType.custGeom, { ...at, points: iconPoints(o.ic, o.w), line: { color: o.c, width: o.pt } });
@@ -578,7 +579,7 @@ function titleSlide(pres, D, doc, lab, kicker, assets) {
   const slide = pres.addSlide({ masterName: 'MAIN' });
   if (assets && assets.slideBg && assets.slideBg.title) slide.background = { data: stripData(assets.slideBg.title) };
   if (D.v2) {
-    drawOps(pres, slide, D, { kind: 'title', place: doc.place && doc.place.title, title: doc.title, subtitle: doc.subtitle, footer: doc.footer, custom: !!doc.background, cover: assets && assets.cover ? { src: assets.cover, w: 3.9, h: 5.625 } : null });
+    drawOps(pres, slide, D, { kind: 'title', place: doc.place && doc.place.title, extra: doc.extra && doc.extra.title, title: doc.title, subtitle: doc.subtitle, footer: doc.footer, custom: !!doc.background, cover: assets && assets.cover ? { src: assets.cover, w: 3.9, h: 5.625 } : null });
     return slide;
   }
   const cov = assets && assets.cover && parseDataUrl(assets.cover);
@@ -611,7 +612,7 @@ function thanksSlide(pres, D, doc, lab, assets) {
   const slide = pres.addSlide({ masterName: 'MAIN' });
   if (assets && assets.slideBg && assets.slideBg.thanks) slide.background = { data: stripData(assets.slideBg.thanks) };
   if (D.v2) {
-    drawOps(pres, slide, D, { kind: 'thanks', place: doc.place && doc.place.thanks, title: doc.title, footer: doc.footer, thanksText: lab.thanks, custom: !!doc.background, madeWith: doc.madeWith ? lab.madeWith || 'Slide-Mind' : '' });
+    drawOps(pres, slide, D, { kind: 'thanks', place: doc.place && doc.place.thanks, extra: doc.extra && doc.extra.thanks, title: doc.title, footer: doc.footer, thanksText: lab.thanks, custom: !!doc.background, madeWith: doc.madeWith ? lab.madeWith || 'Slide-Mind' : '' });
     return slide;
   }
   if (D.tl) { freeTitle(slide, D, lab.thanks, doc.title || '', { ...D.tl, y: 1.7, h: 1.4, size: 52, ...(D.tlT || {}) }); return slide; }
