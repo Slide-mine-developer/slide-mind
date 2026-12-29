@@ -22,7 +22,7 @@ function splitForSlides(sections) {
     const b = s.bullets || [];
     if (b.length <= 4) { out.push(s); continue; }
     for (let i = 0; i < b.length; i += 4) {
-      out.push({ ...s, heading: i ? `${s.heading} (${i / 4 + 1})` : s.heading, bullets: b.slice(i, i + 4), layout: '', image: i ? null : s.image, stats: i ? [] : s.stats, chart: i ? null : s.chart, notes: i ? '' : s.notes });
+      out.push({ ...s, heading: i ? `${s.heading} (${i / 4 + 1})` : s.heading, bullets: b.slice(i, i + 4), layout: '', place: undefined, image: i ? null : s.image, stats: i ? [] : s.stats, chart: i ? null : s.chart, notes: i ? '' : s.notes });
     }
   }
   return out;
@@ -251,7 +251,7 @@ async function exportPng() {
     const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     for (let i = 0; i < vs.length; i++) {
       const v = vs[i];
-      const slide = buildSlide(doc.design, { ...v, title: doc.title, subtitle: doc.subtitle, cover: doc.cover, footer: doc.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks'), custom: !!doc.background });
+      const slide = buildSlide(doc.design, fullView(v));
       box.replaceChildren(slide);
       await setSlideBg(slide, doc.design, bgFor(v) || doc.background, 1920, 1080, bgKind(v), v.idx || 0);
       // ждём картинки, шрифты и фон, иначе на снимке будет пустое место

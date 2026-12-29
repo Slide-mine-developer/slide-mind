@@ -162,30 +162,36 @@ function iconSvg(o) {
 }
 
 // Новые шаблоны: рисует список фигур из DESIGNS.compose (тот же список уходит в PowerPoint)
+const opsOf = (D, view) => DESIGNS.compose(D, { ...view, madeWith: view.madeWith ? t('x.madeWith') : '' });
 function drawOps(el, D, view) {
   el.classList.add('v2');
   el.style.backgroundColor = DESIGNS.css(D.k.bg);
+  el.append(...opsOf(D, view).map((o) => opNode(o, D)));
+  return el;
+}
+function opNode(o, D) {
   const cls = { title: 'ttl', sub: 'muted', foot: 'foot' };
-  for (const o of DESIGNS.compose(D, { ...view, madeWith: view.madeWith ? t('x.madeWith') : '' })) {
+  const make = () => {
     if (o.k === 't') {
       const e = place(h('div', { class: 'tx op ' + (cls[o.role] || '') }, h('div', {}, o.s)), o.x, o.y, o.w, o.h);
       Object.assign(e.style, {
         fontFamily: `'${o.font}', 'Segoe UI', sans-serif`, fontSize: ptq(o.font === 'Unbounded' ? o.size * 0.84 : o.size), fontWeight: o.b ? 700 : 400, lineHeight: o.lh,
         color: DESIGNS.css(o.c), textAlign: o.al, justifyContent: o.va === 'bottom' ? 'flex-end' : o.va === 'middle' ? 'center' : 'flex-start',
       });
-      el.append(e);
-    } else if (o.k === 'i') el.append(place(h('img', { class: 'pic bleed' + (o.art ? ' art' : '') + (o.round ? ' circ' : ''), src: o.art ? `art/${o.art}.jpg` : o.img.src, alt: '' }), o.x, o.y, o.w, o.h));
-    else if (o.k === 'p') el.append(place(iconSvg(o), o.x, o.y, o.w, o.h));
-    else if (o.k === 'c') el.append(place(chartSvg(o.chart, o.w * 0.72, o.h * 0.72, D), o.x, o.y, o.w, o.h));
-    else if (o.k === 'hit') el.append(place(h('div', { class: 'gl op' }), o.x, o.y, o.w, o.h));
-    else {
-      const e = place(h('div', {}), o.x, o.k === 'l' ? o.y - o.pt / 144 : o.y, o.w, o.k === 'l' ? o.pt / 72 : o.h);
-      e.style.background = DESIGNS.css(o.c, o.a);
-      if (o.k === 'o') e.style.borderRadius = '50%'; else if (o.r) e.style.borderRadius = cq(o.r);
-      el.append(e);
+      return e;
     }
-  }
-  return el;
+    if (o.k === 'i') return place(h('img', { class: 'pic bleed' + (o.art ? ' art' : '') + (o.round ? ' circ' : ''), src: o.art ? `art/${o.art}.jpg` : o.img.src, alt: '', draggable: 'false' }), o.x, o.y, o.w, o.h);
+    if (o.k === 'p') return place(iconSvg(o), o.x, o.y, o.w, o.h);
+    if (o.k === 'c') return place(chartSvg(o.chart, o.w * 0.72, o.h * 0.72, D), o.x, o.y, o.w, o.h);
+    if (o.k === 'hit') return place(h('div', { class: 'gl op' }), o.x, o.y, o.w, o.h);
+    const e = place(h('div', {}), o.x, o.k === 'l' ? o.y - o.pt / 144 : o.y, o.w, o.k === 'l' ? o.pt / 72 : o.h);
+    e.style.background = DESIGNS.css(o.c, o.a);
+    if (o.k === 'o') e.style.borderRadius = '50%'; else if (o.r) e.style.borderRadius = cq(o.r);
+    return e;
+  };
+  const e = make();
+  if (o.g) e.setAttribute('data-g', o.g); // блок, который можно двигать (arrange.js)
+  return e;
 }
 
 /**
@@ -610,6 +616,12 @@ function slideViews() {
   return v;
 }
 
+// Всё, что нужно для рисования слайда; place: блоки, передвинутые вручную
+const fullView = (v) => ({
+  ...v, title: doc.title, subtitle: doc.subtitle, cover: doc.cover, footer: doc.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks'), custom: !!doc.background,
+  place: v.kind === 'section' ? v.section.place : doc.place && doc.place[v.kind],
+});
+
 const kindLabel = () => {
   const subj = subjectById(doc.subject);
   const k = t('kind.' + doc.kind);
@@ -621,11 +633,10 @@ async function renderPreview() {
   const vs = slideViews();
   pv = Math.max(0, Math.min(pv, vs.length - 1));
   const v = vs[pv];
-  const slide = buildSlide(doc.design, {
-    ...v, title: doc.title, subtitle: doc.subtitle, cover: doc.cover, footer: doc.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks'), custom: !!doc.background,
-  });
+  const view = fullView(v), slide = buildSlide(doc.design, view);
   $('preview').replaceChildren(slide);
   enableInlineEdit(slide, v);
+  enableArrange(slide, v, view);
   renderStrip(vs);
   $('previewLabel').textContent = t('ed.slideOf', { n: pv + 1, total: vs.length });
   $('pvPrev').disabled = pv === 0;
@@ -707,7 +718,7 @@ function imgToken(src) {
 }
 function histSnap() {
   return JSON.stringify({
-    title: doc.title, subtitle: doc.subtitle,
+    title: doc.title, subtitle: doc.subtitle, place: doc.place,
     sections: doc.sections.map((s) => ({ ...s, image: s.image ? { ...s.image, src: imgToken(s.image.src) } : null })),
   });
 }
@@ -735,7 +746,7 @@ function histGo(i) {
   clearTimeout(histTimer);
   const o = JSON.parse(hist[i]);
   histPos = i;
-  doc.title = o.title; doc.subtitle = o.subtitle;
+  doc.title = o.title; doc.subtitle = o.subtitle; doc.place = o.place;
   doc.sections = o.sections.map((s) => ({ ...s, image: s.image ? { ...s.image, src: imgById.get(s.image.src) } : null }));
   $('docTitle').value = doc.title || '';
   $('dpSubtitle').value = doc.subtitle || '';
@@ -780,7 +791,7 @@ function startPresent(rehearse = false) {
   try { ov.requestFullscreen?.(); } catch { /* не страшно */ }
   const draw = async () => {
     const v = vs[i];
-    const slide = buildSlide(doc.design, { ...v, title: doc.title, subtitle: doc.subtitle, cover: doc.cover, footer: doc.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks'), custom: !!doc.background });
+    const slide = buildSlide(doc.design, fullView(v));
     stage.replaceChildren(slide);
     stage.className = 'p-stage';
     if (S.transition && S.transition !== 'none') { void stage.offsetWidth; stage.classList.add('tr-' + S.transition); }
@@ -788,7 +799,7 @@ function startPresent(rehearse = false) {
     noteEl.textContent = (v.section && v.section.notes) || '';
     ppNotes.textContent = (v.section && v.section.notes) || t('pres.noNotes');
     const nv = vs[i + 1];
-    if (nv) nextBox.replaceChildren(buildSlide(doc.design, { ...nv, title: doc.title, subtitle: doc.subtitle, cover: doc.cover, footer: doc.footer, kicker: kindLabel(), fonts: docFonts(), thanksText: t('x.thanks'), custom: !!doc.background }));
+    if (nv) nextBox.replaceChildren(buildSlide(doc.design, fullView(nv)));
     else nextBox.replaceChildren(h('div', { class: 'pp-end' }, t('pres.end')));
     await setSlideBg(slide, doc.design, bgFor(v) || doc.background, 960, 540, bgKind(v), v.idx || 0);
   };

@@ -904,3 +904,21 @@ dialog::backdrop, dialog.info-dlg::backdrop { background: rgba(42, 29, 19, .55);
 /* ---------- Новые шаблоны (decks.js): всё оформление текста задаётся в самой фигуре ---------- */
 .slide.v2 .tx.op { display: flex; flex-direction: column; overflow: visible; letter-spacing: 0; white-space: pre-line; overflow-wrap: break-word; }
 .slide.v2 .gl.op { background: none; border: 0; box-shadow: none; }
+
+/* ---------- Перемещение блоков на слайде (arrange.js) ---------- */
+.slide.v2.arrange [data-g] { cursor: move; }
+.slide.v2.arrange .tx.ttl:hover, .slide.v2.arrange .tx.muted:hover { outline: none; }
+.mv-layer { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+.mv-frame { position: absolute; box-sizing: border-box; border: 2px solid #1a73e8; border-radius: 2px; outline: 1px solid rgba(255, 255, 255, .85); }
+.mv-frame:focus { outline: 1px solid rgba(255, 255, 255, .85); }
+.mv-h { position: absolute; width: 11px; height: 11px; margin: -6px; box-sizing: border-box; background: #fff; border: 2px solid #1a73e8; border-radius: 50%; pointer-events: auto; touch-action: none; }
+.mv-h::after { content: ""; position: absolute; inset: -7px; }
+.mv-nw { left: 0; top: 0; cursor: nwse-resize; } .mv-n { left: 50%; top: 0; cursor: ns-resize; } .mv-ne { left: 100%; top: 0; cursor: nesw-resize; }
+.mv-w { left: 0; top: 50%; cursor: ew-resize; } .mv-e { left: 100%; top: 50%; cursor: ew-resize; }
+.mv-sw { left: 0; top: 100%; cursor: nesw-resize; } .mv-s { left: 50%; top: 100%; cursor: ns-resize; } .mv-se { left: 100%; top: 100%; cursor: nwse-resize; }
+.mv-back { position: absolute; right: 12px; top: -34px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: #1a73e8; color: #fff; font: 700 15px/26px var(--font); cursor: pointer; pointer-events: auto; }
+.mv-frame.low .mv-back { top: 8px; }
+.mv-guide { position: absolute; background: #e5267d; box-shadow: 0 0 0 1px rgba(255, 255, 255, .6); }
+.mv-gx { top: 0; bottom: 0; width: 2px; margin-left: -1px; } .mv-gy { left: 0; right: 0; height: 2px; margin-top: -1px; }
+.mv-on, .mv-on * { cursor: grabbing !important; user-select: none; }
+.mv-on .mv-back { display: none; }

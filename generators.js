@@ -578,7 +578,7 @@ function titleSlide(pres, D, doc, lab, kicker, assets) {
   const slide = pres.addSlide({ masterName: 'MAIN' });
   if (assets && assets.slideBg && assets.slideBg.title) slide.background = { data: stripData(assets.slideBg.title) };
   if (D.v2) {
-    drawOps(pres, slide, D, { kind: 'title', title: doc.title, subtitle: doc.subtitle, footer: doc.footer, custom: !!doc.background, cover: assets && assets.cover ? { src: assets.cover, w: 3.9, h: 5.625 } : null });
+    drawOps(pres, slide, D, { kind: 'title', place: doc.place && doc.place.title, title: doc.title, subtitle: doc.subtitle, footer: doc.footer, custom: !!doc.background, cover: assets && assets.cover ? { src: assets.cover, w: 3.9, h: 5.625 } : null });
     return slide;
   }
   const cov = assets && assets.cover && parseDataUrl(assets.cover);
@@ -611,7 +611,7 @@ function thanksSlide(pres, D, doc, lab, assets) {
   const slide = pres.addSlide({ masterName: 'MAIN' });
   if (assets && assets.slideBg && assets.slideBg.thanks) slide.background = { data: stripData(assets.slideBg.thanks) };
   if (D.v2) {
-    drawOps(pres, slide, D, { kind: 'thanks', title: doc.title, footer: doc.footer, thanksText: lab.thanks, custom: !!doc.background, madeWith: doc.madeWith ? lab.madeWith || 'Slide-Mind' : '' });
+    drawOps(pres, slide, D, { kind: 'thanks', place: doc.place && doc.place.thanks, title: doc.title, footer: doc.footer, thanksText: lab.thanks, custom: !!doc.background, madeWith: doc.madeWith ? lab.madeWith || 'Slide-Mind' : '' });
     return slide;
   }
   if (D.tl) { freeTitle(slide, D, lab.thanks, doc.title || '', { ...D.tl, y: 1.7, h: 1.4, size: 52, ...(D.tlT || {}) }); return slide; }
@@ -638,7 +638,7 @@ async function toPptx(doc, filePath, ctx) {
     lastSlide = sl;
     const sb = ctx.assets && ctx.assets.slideBg && ctx.assets.slideBg.sec && ctx.assets.slideBg.sec[i];
     if (sb) sl.background = { data: stripData(sb) };
-    if (D.v2) drawOps(pres, sl, D, { kind: 'section', section: s, idx: i, title: doc.title, footer: doc.footer, custom: !!doc.background });
+    if (D.v2) drawOps(pres, sl, D, { kind: 'section', place: s.place, section: s, idx: i, title: doc.title, footer: doc.footer, custom: !!doc.background });
     else drawSection(pres, sl, D, doc, s, i, ctx.assets);
     if (s.notes && String(s.notes).trim()) sl.addNotes(String(s.notes));
   });
