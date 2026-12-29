@@ -744,6 +744,7 @@ function histPush() {
   if (!doc) return;
   clearTimeout(histTimer);
   histTimer = setTimeout(() => {
+    if (!doc) return; // уже вышли на главный экран
     const s = histSnap();
     if (s === hist[histPos]) return;
     hist = hist.slice(0, histPos + 1); hist.push(s);
@@ -1018,7 +1019,7 @@ function buildFilters() {
 
 function projectCard(p) {
   const date = p.updated ? new Date(p.updated).toLocaleDateString(S.lang === 'en' ? 'en-GB' : S.lang) : '';
-  const meta = p.kind === 'cards'
+  const meta = p.exam && EXAM.isDay(p.exam) ? `${examLeft(p.exam)} · ${t('hub.nCards', { n: p.cards })}` : p.kind === 'cards'
     ? t('hub.nCards', { n: p.cards })
     : t('hub.nSections', { n: p.sections }) + (p.cards ? ` · ${t('hub.nCards', { n: p.cards })}` : '');
   const slide = buildSlide(p.design || 'aurora', { kind: 'title', title: p.title, kicker: t('kind.' + p.kind) });
@@ -1348,6 +1349,8 @@ $('nCancel').addEventListener('click', () => $('newDialog').close());
 
 // ---------- Редактор ----------
 function openEditor(startTab = 'material') {
+  if (doc.exam) startTab = 'exam';
+  $('examTab').classList.toggle('hidden', !doc.exam);
   selected = 0;
   pv = doc.sections.length ? 1 : 0;
   $('docTitle').value = doc.title || '';
@@ -1369,6 +1372,8 @@ function setTab(name) {
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
   $('panel-material').classList.toggle('hidden', name !== 'material');
   $('panel-cards').classList.toggle('hidden', name !== 'cards');
+  $('panel-exam').classList.toggle('hidden', name !== 'exam');
+  if (name === 'exam') renderExam();
 }
 
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
@@ -2017,6 +2022,7 @@ function exitStudy() {
   deck = null;
   show('editor');
   renderCards();
+  if (tab === 'exam') renderExam();
 }
 
 $('studyExit').addEventListener('click', exitStudy);
@@ -2344,6 +2350,45 @@ $('importBtn').addEventListener('click', async () => {
   } catch { fail(t('hub.importFail')); }
 });
 
+// ---------- Тест: вопросы и результат ----------
+// o: close(), again(), answer(вопрос, верно), done() → что показать под результатом
+function quizRun(body, qs, o) {
+  let i = 0; let score = 0;
+  const closeBtn = () => h('button', { class: 'btn ghost', type: 'button', onclick: o.close }, t('quiz.close'));
+  const ask = () => {
+    const q = qs[i];
+    let answered = false;
+    const fb = h('p', { class: 'quiz-fb', role: 'status' });
+    const next = h('button', { class: 'btn primary hidden', type: 'button', onclick: () => { i++; if (i < qs.length) ask(); else done(); } }, i + 1 < qs.length ? t('quiz.next') : t('quiz.finish'));
+    const opts = q.options.map((x, k) => h('button', {
+      class: 'quiz-opt', type: 'button',
+      onclick: () => {
+        if (answered) return;
+        answered = true;
+        if (k === q.correct) score++;
+        o.answer?.(q, k === q.correct);
+        opts.forEach((b, j) => { b.disabled = true; if (j === q.correct) b.classList.add('ok'); else if (j === k) b.classList.add('bad'); });
+        fb.textContent = (k === q.correct ? t('quiz.right') : t('quiz.wrong')) + (q.explain ? '. ' + q.explain : '');
+        next.classList.remove('hidden'); next.focus();
+      },
+    }, x));
+    body.replaceChildren(
+      h('p', { class: 'hint' }, t('quiz.q', { i: i + 1, m: qs.length })),
+      h('p', { class: 'quiz-q' }, q.q),
+      h('div', { class: 'quiz-opts' }, ...opts), fb,
+      h('div', { class: 'dialog-actions' }, closeBtn(), next),
+    );
+  };
+  const done = () => {
+    const extra = o.done?.();
+    body.replaceChildren(
+      h('p', { class: 'quiz-score' }, t('quiz.result', { n: score, m: qs.length })), ...(extra ? [extra] : []),
+      h('div', { class: 'dialog-actions' }, closeBtn(), h('button', { class: 'btn primary', type: 'button', onclick: o.again }, t('quiz.again'))),
+    );
+  };
+  ask();
+}
+
 // ---------- Тест по конспекту ----------
 function openQuiz() {
   if (!doc || !(doc.sections || []).some((s) => (s.bullets || []).length)) return toast(t('quiz.needText'), true);
@@ -2371,43 +2416,11 @@ function openQuiz() {
     body.replaceChildren(h('label', {}, h('span', {}, t('quiz.count')), n), status, h('div', { class: 'dialog-actions' }, closeBtn(), go));
   };
 
-  const run = (qs) => {
-    let i = 0; let score = 0;
-    const ask = () => {
-      const q = qs[i];
-      let answered = false;
-      const fb = h('p', { class: 'quiz-fb' });
-      const next = h('button', { class: 'btn primary hidden', onclick: () => { i++; if (i < qs.length) ask(); else done(); } }, i + 1 < qs.length ? t('quiz.next') : t('quiz.finish'));
-      const opts = q.options.map((o, k) => h('button', {
-        class: 'quiz-opt', type: 'button',
-        onclick: () => {
-          if (answered) return;
-          answered = true;
-          if (k === q.correct) score++;
-          opts.forEach((b, j) => { b.disabled = true; if (j === q.correct) b.classList.add('ok'); else if (j === k) b.classList.add('bad'); });
-          fb.textContent = (k === q.correct ? t('quiz.right') : t('quiz.wrong')) + (q.explain ? '. ' + q.explain : '');
-          next.classList.remove('hidden');
-        },
-      }, o));
-      body.replaceChildren(
-        h('p', { class: 'hint' }, t('quiz.q', { i: i + 1, m: qs.length })),
-        h('p', { class: 'quiz-q' }, q.q),
-        h('div', { class: 'quiz-opts' }, ...opts), fb,
-        h('div', { class: 'dialog-actions' }, closeBtn(), next),
-      );
-    };
-    const done = () => {
-      body.replaceChildren(
-        h('p', { class: 'quiz-score' }, t('quiz.result', { n: score, m: qs.length })),
-        h('div', { class: 'dialog-actions' }, closeBtn(), h('button', { class: 'btn primary', onclick: intro }, t('quiz.again'))),
-      );
-    };
-    ask();
-  };
+  const run = (qs) => quizRun(body, qs, { close: () => dlg.close(), again: intro });
   intro();
   dlg.showModal();
 }
-$('quizBtn').addEventListener('click', openQuiz);
+$('quizBtn').addEventListener('click', () => (doc && doc.exam ? openExamQuiz(null, t('xm.testAll')) : openQuiz()));
 
 async function checkForUpdate() {
   let info = null;

@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('api', {
   rewrite: call('ai:rewrite'),
   assist: call('ai:assist'),
   quiz: call('ai:quiz'),
+  exam: call('ai:exam'),
   speakerNotes: call('ai:notes'),
   readTextFile: call('file:readText'),
   exportProject: call('proj:exportFile'),

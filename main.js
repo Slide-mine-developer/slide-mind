@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { exportDoc } = require('./generators');
-const { assistDeck, translateQuery, generateWithAI, generateCards, rewriteSection, generateQuiz, generateNotes, generateDefense, MODELS, GROQ_MODELS } = require('./ai');
+const { examPart, assistDeck, translateQuery, generateWithAI, generateCards, rewriteSection, generateQuiz, generateNotes, generateDefense, MODELS, GROQ_MODELS } = require('./ai');
 const { parsePptx, planRestore, writeAtomic } = require('./features.js');
 const { openGlass, patchGlass, closeGlass, glassOpen } = require('./glass.js');
 const DESIGNS = require('./renderer/designs.js');
@@ -185,6 +185,7 @@ ipcMain.handle('ai:generate', async (_e, params) => generateWithAI(...(await aiP
 ipcMain.handle('ai:cards', async (_e, params) => generateCards(...(await aiParams(params))));
 ipcMain.handle('ai:rewrite', async (_e, params) => rewriteSection(...(await aiParams(params))));
 ipcMain.handle('ai:assist', async (_e, params) => assistDeck(...(await aiParams(params))));
+ipcMain.handle('ai:exam', async (_e, params) => examPart(...(await aiParams(params))));
 ipcMain.handle('ai:quiz', async (_e, params) => generateQuiz(...(await aiParams(params))));
 ipcMain.handle('ai:notes', async (_e, params) => generateNotes(...(await aiParams(params))));
 ipcMain.handle('ai:defense', async (_e, params) => generateDefense(...(await aiParams(params))));
@@ -249,18 +250,24 @@ function showError(text, parent, buttons, handler) {
 }
 ipcMain.handle('ui:error', (e, text) => showError(String(text || '').slice(0, 1500), BrowserWindow.fromWebContents(e.sender)));
 
-// ---------- Свой файл как источник текста (.txt, .md, .docx) ----------
-ipcMain.handle('file:readText', async (e) => {
+// ---------- Свой файл как источник текста (.txt, .md, .docx, .pdf) ----------
+// exam: для подготовки к экзамену берём файл почти целиком и читаем ещё .pptx
+ipcMain.handle('file:readText', async (e, o) => {
+  const exam = !!(o && o.exam), max = exam ? 400000 : 40000;
   const win = BrowserWindow.fromWebContents(e.sender);
   const r = await askOpen(win, {
     title: 'Slide-Mind',
     properties: ['openFile'],
-    filters: [{ name: 'Text', extensions: ['txt', 'md', 'docx', 'pdf'] }],
+    filters: [{ name: 'Text', extensions: ['txt', 'md', 'docx', 'pdf', ...(exam ? ['pptx'] : [])] }],
   });
   if (r.canceled || !r.filePaths[0]) return null;
   const file = r.filePaths[0];
   let text = '';
-  if (/\.pdf$/i.test(file)) {
+  if (exam && fs.statSync(file).size > 150e6) throw new Error('big');
+  if (exam && /\.pptx$/i.test(file)) {
+    const p = await parsePptx(fs.readFileSync(file), require('jszip'));
+    text = [p.title, ...p.sections.map((s) => [s.heading, ...s.bullets, s.notes].filter(Boolean).join('\n'))].join('\n\n');
+  } else if (/\.pdf$/i.test(file)) {
     let parse;
     try { parse = require('pdf-parse/lib/pdf-parse.js'); } catch { throw new Error('PDFDEP'); }
     text = (await parse(fs.readFileSync(file))).text || '';
@@ -274,7 +281,7 @@ ipcMain.handle('file:readText', async (e) => {
     text = fs.readFileSync(file, 'utf8');
   }
   text = text.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
-  return { name: path.basename(file), text: text.slice(0, 40000), cut: text.length > 40000 };
+  return { name: path.basename(file), text: text.slice(0, max), cut: text.length > max };
 });
 
 // ---------- Экспорт и импорт проекта (.slidemind) ----------
@@ -405,7 +412,7 @@ ipcMain.handle('proj:list', () => {
       const d = JSON.parse(fs.readFileSync(path.join(projectsDir(), f), 'utf8'));
       out.push({
         id: d.id, title: d.title, kind: d.kind, subject: d.subject, design: d.design, updated: d.updated || 0,
-        sections: (d.sections || []).length, cards: (d.cards || []).length,
+        sections: (d.sections || []).length, cards: (d.cards || []).length, exam: (d.exam && String(d.exam.date || '')) || '',
         tags: Array.isArray(d.tags) ? d.tags.slice(0, 8).map(String) : [],
         text: [d.title, ...(d.sections || []).flatMap((s) => [s.heading, ...(s.bullets || [])]), ...(d.cards || []).flatMap((c) => [c.q, c.a])]
           .filter(Boolean).join(' ').toLowerCase().slice(0, 6000),

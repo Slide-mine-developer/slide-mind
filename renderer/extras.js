@@ -38,7 +38,7 @@ async function convertTo(kind) {
   if (!doc) return;
   if (doc.kind === kind) return toast(t('cv.same'));
   const copy = JSON.parse(JSON.stringify(doc));
-  delete copy.id;
+  delete copy.id; delete copy.exam;
   copy.kind = kind;
   // прежнюю приписку вида «(карточки)» убираем, чтобы они не накапливались
   const marks = ['notes', 'slides', 'cards'].map((k) => `(${t('kind.' + k).toLowerCase()})`);
@@ -138,13 +138,15 @@ function dayKey(add = 0) {
 const dueCards = () => (doc ? doc.cards.filter((c) => (c.q || c.a) && (!c.due || c.due <= dayKey())) : []);
 // Карточка, на которую ответили «не знаю», в этот день уровень не получает, даже если угадана при повторе
 function srsRecord(card, knows) {
-  const today = dayKey();
+  const today = dayKey(), counts = card.missed !== today && (!knows || !card.due || card.due <= today);
+  if (doc.exam && card.t && counts) EXAM.record(doc.exam, card.t, knows);
   if (!knows) { card.box = 0; card.due = today; card.missed = today; }
   else if (card.missed === today) { card.due = dayKey(1); }
   else if (!card.due || card.due <= today) {
     const box = Math.min(SRS_DAYS.length, (card.box || 0) + 1);
     card.box = box; card.due = dayKey(SRS_DAYS[box - 1]);
   }
+  if (doc.exam) EXAM.capDue(card, doc.exam.date, today);
   changed(); updateDueBtn();
 }
 function updateDueBtn() { $('cToday').textContent = `${t('srs.today')} (${dueCards().length})`; }

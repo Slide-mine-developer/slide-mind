@@ -147,11 +147,9 @@
     return out;
   }
 
-  // Ответ оборвался на полуслове: берём операции, которые успели прийти целиком
-  function salvage(text) {
-    const m = /"ops"\s*:\s*\[/.exec(text), r = /"reply"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(text), ops = [];
-    let reply = '';
-    try { reply = r ? JSON.parse(r[1]) : ''; } catch { /* без пояснения */ }
+  // Ответ оборвался на полуслове: берём из списка key объекты, которые успели прийти целиком
+  function listOf(text, key) {
+    const m = new RegExp(`"${key}"\\s*:\\s*\\[`).exec(text), found = [];
     if (m) {
       let depth = 0, from = -1, quoted = false;
       for (let i = m.index + m[0].length; i < text.length; i++) {
@@ -159,12 +157,18 @@
         if (quoted) { if (c === '\\') i++; else if (c === '"') quoted = false; continue; }
         if (c === '"') quoted = true;
         else if (c === '{') { if (!depth++) from = i; }
-        else if (c === '}') { if (!--depth) { try { ops.push(JSON.parse(text.slice(from, i + 1))); } catch { /* пропускаем */ } } }
+        else if (c === '}') { if (!--depth) { try { found.push(JSON.parse(text.slice(from, i + 1))); } catch { /* пропускаем */ } } }
         else if (c === ']' && !depth) break;
       }
     }
+    return found;
+  }
+  function salvage(text) {
+    const r = /"reply"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(text), ops = listOf(text, 'ops');
+    let reply = '';
+    try { reply = r ? JSON.parse(r[1]) : ''; } catch { /* без пояснения */ }
     return ops.length ? { reply, ops, partial: true } : null;
   }
 
-  return { brief, outline, normalize, build, salvage, cleanStats, cleanChart };
+  return { brief, outline, normalize, build, salvage, listOf, cleanStats, cleanChart };
 });
