@@ -686,6 +686,7 @@ function enableInlineEdit(slide, v) {
 }
 
 // Поле правки поверх элемента слайда; done(сохранить, текст) вызывается один раз
+let endInline = null; // завершить открытую правку: нужно перед закрытием окна
 function inlineEditor(box, value, rows, enterSaves, done) {
     const host = $('preview');
     const hr = host.getBoundingClientRect(); const br = box.getBoundingClientRect();
@@ -698,7 +699,7 @@ function inlineEditor(box, value, rows, enterSaves, done) {
     ta.focus(); ta.select();
     let closed = false;
     const close = (save) => {
-      if (closed) return; closed = true;
+      if (closed) return; closed = true; endInline = null;
       const text = ta.value; ta.remove(); done(save, text);
     };
     ta.addEventListener('keydown', (ev) => {
@@ -706,6 +707,7 @@ function inlineEditor(box, value, rows, enterSaves, done) {
       else if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey || enterSaves)) { ev.preventDefault(); close(true); }
     });
     ta.addEventListener('blur', () => close(true));
+    endInline = () => { if (ta.isConnected) close(true); };
 }
 
 // ---------- Лента слайдов под предпросмотром ----------
@@ -776,6 +778,11 @@ function histFlush() {
 }
 
 // ---------- Показ слайдов на весь экран ----------
+let presentAct = null; // что делать по кнопке в окне докладчика
+window.api.onPresent((id) => presentAct?.(id));
+// Слайд для другого окна: дерево простых данных. Готовый HTML передать нельзя, защита страницы (CSP) не пропустит стили
+const packNode = (e) => (e.nodeType === 3 ? e.data : { svg: e.namespaceURI === SVGNS, tag: e.localName, css: e.style.cssText,
+  attr: [...e.attributes].filter((a) => a.name !== 'style').map((a) => [a.name, a.value]), kids: [...e.childNodes].filter((k) => k.nodeType === 1 || k.nodeType === 3).map(packNode) });
 function startPresent(rehearse = false) {
   if (!doc) return;
   const vs = slideViews();
@@ -803,7 +810,22 @@ function startPresent(rehearse = false) {
     const sec = Math.floor((Date.now() - t0) / 1000), m = Math.floor(sec / 60);
     timerEl.textContent = String(m).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
   }, 1000);
-  try { ov.requestFullscreen?.(); } catch { /* не страшно */ }
+  // Второй экран есть: слайд уезжает на него, а здесь остаётся окно докладчика (presenter.js)
+  let two = false, frame = null, over = false, fs = Promise.resolve(); // fs: вход в полный экран, он занимает доли секунды
+  const full = () => { fs = ov.requestFullscreen().catch(() => { /* не страшно */ }); };
+  const steps = () => ({ hide: [...stage.firstChild.children].map((e) => e.classList.contains('p-hide')), step: stepEl.textContent,
+    back: i > 0 || now.at > 0, fwd: i < vs.length - 1 || now.at < now.count });
+  const tell = (whole) => { if (two && frame) window.api.presentState(whole ? { ...frame, ...steps() } : steps()); };
+  if (rehearse) full();
+  else window.api.presentOpen().then((ok) => {
+    if (over) return; // показ успели закончить, окно докладчика закрыл end()
+    two = ok; if (ok) tell(true); else full();
+  }, full);
+  presentAct = (id) => {
+    if (id === 'lost') two = false;
+    else if (id === 'end') end();
+    else go(id === 'prev' ? -1 : 1, id === 'skip');
+  };
   const draw = async (back) => {
     const v = vs[i];
     const slide = buildSlide(doc.design, fullView(v));
@@ -817,20 +839,38 @@ function startPresent(rehearse = false) {
     const nv = vs[i + 1];
     if (nv) nextBox.replaceChildren(buildSlide(doc.design, fullView(nv)));
     else nextBox.replaceChildren(h('div', { class: 'pp-end' }, t('pres.end')));
-    await setSlideBg(slide, doc.design, bgFor(v) || doc.background, 960, 540, bgKind(v), v.idx || 0);
+    const paint = (el, x) => setSlideBg(el, doc.design, bgFor(x) || doc.background, 960, 540, bgKind(x), x.idx || 0);
+    await paint(slide, v);
+    if (rehearse) return;
+    // Окну докладчика — чистые копии: на экране зрителей слайд в это время ещё движется
+    const cur = buildSlide(doc.design, fullView(v)), next = nv && buildSlide(doc.design, fullView(nv));
+    cur.style.backgroundImage = slide.style.backgroundImage;
+    if (next) await paint(next, nv);
+    if (vs[i] !== v || over) return; // уже листнули дальше
+    frame = { cur: packNode(cur), next: next ? packNode(next) : null, notes: noteEl.textContent, n: i + 1, total: vs.length, t0, lang: S.lang };
+    tell(true);
   };
   // Сначала пункты этого слайда, потом следующий слайд. whole (Shift): сразу весь слайд
   const go = (d, whole) => {
-    if (!whole && S.live !== false && (d > 0 ? now.next() : now.back())) return syncStep();
+    if (over) return;
+    if (!whole && S.live !== false && (d > 0 ? now.next() : now.back())) { syncStep(); return tell(); }
     const n = i + d; if (n >= 0 && n < vs.length) { lap(); i = n; draw(d < 0); }
   };
   const end = () => {
+    if (over) return;
+    over = true;
     clearInterval(tick);
     document.removeEventListener('keydown', onKey, true);
     document.removeEventListener('fullscreenchange', onFs);
-    if (document.fullscreenElement) document.exitFullscreen?.();
+    presentAct = null;
+    // Esc сразу после начала: убрать слайд до входа в полный экран нельзя, иначе окно так и останется на весь экран
+    fs.then(() => {
+      const out = document.fullscreenElement ? document.exitFullscreen().catch(() => {}) : null;
+      ov.remove();
+      return out;
+    }).then(() => window.api.presentClose());
     lap();
-    ov.remove(); pv = i; renderPreview();
+    pv = i; renderPreview();
     if (rehearse) showRehearseSummary(vs, times);
   };
   const onKey = (e) => {
@@ -840,7 +880,7 @@ function startPresent(rehearse = false) {
     else if (e.key === 'p' || e.key === 'P' || e.key === 'з' || e.key === 'З') { e.preventDefault(); e.stopPropagation(); panel.classList.toggle('hidden'); }
     else if (e.key === 'n' || e.key === 'N' || e.key === 'т' || e.key === 'Т') { e.preventDefault(); e.stopPropagation(); noteEl.classList.toggle('hidden'); }
   };
-  const onFs = () => { if (!document.fullscreenElement && ov.isConnected) end(); };
+  const onFs = () => { if (!document.fullscreenElement) end(); };
   document.addEventListener('keydown', onKey, true);
   document.addEventListener('fullscreenchange', onFs);
   panel.addEventListener('click', (e) => e.stopPropagation());
@@ -859,6 +899,18 @@ function infoDialog(title, ...nodes) {
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg); dlg.showModal();
   return dlg;
+}
+// Вопрос «да или нет» внутри окна. Не confirm(): он останавливает страницу, и при закрытии программа не может сохранить проект
+function askYes(text, yes) {
+  return new Promise((ok) => {
+    let res = false;
+    const dlg = h('dialog', { class: 'info-dlg' }, h('p', { class: 'ask-text' }, text),
+      h('div', { class: 'info-foot' },
+        h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, t('common.cancel')),
+        h('button', { class: 'btn primary', type: 'button', onclick: () => { res = true; dlg.close(); } }, yes)));
+    dlg.addEventListener('close', () => { dlg.remove(); ok(res); });
+    document.body.append(dlg); dlg.showModal();
+  });
 }
 const words = (x) => String(x || '').trim().split(/\s+/).filter(Boolean).length;
 const fmtTime = (ms) => { const s = Math.round(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
@@ -937,7 +989,7 @@ document.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
   const mod = e.ctrlKey || e.metaKey;
-  if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveNow(); toast(t('toast.saved')); }
+  if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveNow().then((ok) => { if (ok) toast(t('toast.saved')); }); }
   else if (e.key === 'F5') { e.preventDefault(); startPresent(); }
   else if (mod && !typing && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) histGo(histPos + 1); else { histFlush(); histGo(histPos - 1); } }
   else if (mod && !typing && e.key.toLowerCase() === 'y') { e.preventDefault(); histGo(histPos + 1); }
@@ -957,23 +1009,77 @@ function changed() {
   histPush();
   updateFactsBar();
   $('saveState').textContent = t('ed.saving');
+  if (doc) saver.mark(doc);
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(saveNow, 700);
+  saveTimer = setTimeout(() => runSave(saver.save), 700);
 }
 
-async function saveNow() {
+const saver = SAVER.make((d) => window.api.saveProject(d));
+// Проект изменён, но на экране не он
+function saveLater(d) {
+  saver.mark(d);
   clearTimeout(saveTimer);
-  if (!doc) return;
+  saveTimer = setTimeout(() => runSave(saver.save), 700);
+}
+async function runSave(save) {
+  clearTimeout(saveTimer);
   try {
-    const res = await window.api.saveProject(doc);
-    doc.id = res.id;
-    doc.updated = res.updated;
-    $('saveState').textContent = t('ed.saved');
+    await save();
+    if (saver.clean()) $('saveState').textContent = t('ed.saved');
+    return true;
   } catch (e) {
     $('saveState').textContent = t('ed.notSaved');
     fail(e, t('toast.saveFail'));
+    return false;
   }
 }
+// true: на диске последняя версия
+async function saveNow() {
+  if (doc) saver.mark(doc);
+  return runSave(saver.flush);
+}
+
+// Ответ ИИ — в тот проект, из которого спросили (saver.js). show обновляет экран, если проект открыт
+async function landIn(d, edit, show) {
+  const studied = () => deck?.own && [...deck.own.values()].find((x) => x.id === d.id); // проект открыт в общем повторении
+  let p = null; // куда легла правка: за время записи doc и deck могли смениться
+  const where = await SAVER.land(d, (x) => { p = x; return edit(x); }, { current: () => doc || studied(), flush: saver.flush, load: window.api.loadProject, write: window.api.saveProject });
+  if (where === 'open' && p === doc) { changed(); show(); } else if (where === 'open') saveLater(p); else if (where && !doc && !deck) renderHub();
+  return where;
+}
+// Перед уходом с экрана. false: не записалось, и пользователь решил остаться
+async function leaveSaved(list) {
+  clearTimeout(saveTimer);
+  try { await saver.flush(); }
+  catch (e) {
+    $('saveState').textContent = t('ed.notSaved');
+    if (!(await askYes(t('toast.saveFail') + cleanErr(e) + '\n\n' + t('close.back'), t('close.leave')))) return false;
+    list.forEach(saver.drop);
+  }
+  return true;
+}
+function landToast(where, msg, d) {
+  toast(where === 'open' ? msg : where ? t('ai.landed', { name: d.title || t('hub.untitled') }) : t('ai.lost'), !where);
+}
+// Тот же раздел после отмены правки или повторного открытия: объект уже другой, узнаём по тексту на момент запроса
+const secMark = (s) => JSON.stringify([s.heading || '', s.bullets || []]);
+const secIn = (d, s, mark) => (d.sections.includes(s) ? s : d.sections.find((x) => secMark(x) === mark));
+
+// Окно закрывается: дописываем открытое поле и всё, что ждало своей очереди. Ответ: '' или текст ошибки
+window.api.onFlush(async () => {
+  try {
+    if (endInline) endInline();
+    document.activeElement?.blur();
+    clearTimeout(saveTimer); // об ошибке спросит главный процесс, второе окно не нужно
+    if (!saver.clean()) $('saveState').textContent = t('ed.saving');
+    await saver.flush();
+    if (doc) $('saveState').textContent = t('ed.saved');
+    return '';
+  } catch (e) {
+    $('saveState').textContent = t('ed.notSaved');
+    return cleanErr(e) || 'error';
+  }
+});
 
 // ---------- Хаб ----------
 async function buildDesignGalleries() {
@@ -1048,8 +1154,8 @@ function projectCard(p) {
       class: 'icon danger del', title: t('common.delete'),
       onclick: async (e) => {
         e.stopPropagation();
-        if (!confirm(t('confirm.deleteProject', { name: p.title }))) return;
-        await window.api.deleteProject(p.id);
+        if (!(await askYes(t('confirm.deleteProject', { name: p.title }), t('common.delete')))) return;
+        try { await window.api.deleteProject(p.id); toast(t('trash.moved')); } catch (err) { fail(err); }
         renderHub();
       },
     }, ico('trash')));
@@ -1070,7 +1176,11 @@ async function renderHub() {
   buildSubjectChips();
   buildDesignGalleries();
   try {
-    projectsCache = await window.api.listProjects();
+    const r = await window.api.listProjects();
+    projectsCache = r.list;
+    renderDue();
+    $('brokenBar').classList.toggle('hidden', !r.broken);
+    $('brokenText').textContent = t('broken.text', { n: r.broken });
     if (filterTag && !projectsCache.some((p) => (p.tags || []).includes(filterTag))) filterTag = '';
     buildFilters();
     renderProjects();
@@ -1315,24 +1425,31 @@ async function autoFillImages(opts = {}) {
       let base = (s.imageQuery || '').trim();
       if (base && subject && !base.toLowerCase().includes(subject.toLowerCase().split(/\s+/)[0])) base = `${subject} ${base}`;
       const q = [base, `${subject || target.title} ${s.heading}`, subject || target.title].filter(Boolean);
-      jobs.push({ i, s, q });
+      jobs.push({ s, mark: secMark(s), q });
     });
     if (!jobs.length) return 0;
     if (!opts.silent) toast(t('toast.autoStart'));
     const found = await window.api.autoImages(jobs.map((j) => ({ q: j.q, must })));
     let n = 0;
     opts.onApply?.();
-    found.forEach((f, k) => {
-      if (!f) return;
-      const img = { src: f.src, w: f.w, h: f.h, credit: f.credit };
-      if (only) { if (!target.sections.includes(jobs[k].s)) return; jobs[k].s.image = img; } // правку успели отменить
-      else if (jobs[k].cover) target.cover = img; else if (!target.sections[jobs[k].i].image) target.sections[jobs[k].i].image = img;
-      n++;
-    });
-    if (target === doc) {
-      changed(); renderMaterial(); renderPreview();
-      if (!opts.silent || n) toast(n ? t('toast.autoDone', { n }) : t('toast.autoNone'), !n);
-    }
+    const put = (d) => {
+      n = 0;
+      found.forEach((f, k) => {
+        if (!f) return;
+        const img = { src: f.src, w: f.w, h: f.h, credit: f.credit }, { cover, s, mark } = jobs[k];
+        if (cover) d.cover = img;
+        else {
+          const to = only ? (d.sections.includes(s) ? s : null) : secIn(d, s, mark); // only: правку успели отменить
+          if (!to || (to.image && !only)) return;
+          to.image = img;
+        }
+        n++;
+      });
+      return n > 0;
+    };
+    const where = await landIn(target, put, () => { renderMaterial(); renderPreview(); });
+    if (where === 'open') toast(t('toast.autoDone', { n }));
+    else if (target === doc && !opts.silent) toast(t('toast.autoNone'), true);
     return n;
   } catch (e) {
     fail(e);
@@ -1380,7 +1497,10 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
 $('docTitle').addEventListener('input', (e) => { doc.title = e.target.value; changed(); if (tab === 'material') renderPreview(); });
 
 $('backBtn').addEventListener('click', async () => {
-  await saveNow();
+  const left = doc;
+  if (!left) return;
+  saver.mark(left);
+  if (!(await leaveSaved([left]))) return;
   doc = null;
   renderHub();
 });
@@ -1466,9 +1586,9 @@ function sectionCard(s, i) {
       }, '⧉'),
       h('button', {
         class: 'icon danger', title: t('common.delete'),
-        onclick: (e) => {
+        onclick: async (e) => {
           e.stopPropagation();
-          if (!confirm(t('confirm.deleteSection'))) return;
+          if (!(await askYes(t('confirm.deleteSection'), t('common.delete')))) return;
           doc.sections.splice(i, 1);
           changed();
           renderMaterial();
@@ -1519,10 +1639,12 @@ function notesBox(s, i) {
       if (!(s.bullets || []).length) return toast(t('ai.noText'), true);
       if (!(await window.api.hasKey())) { openSettings(); return toast(t('toast.needKey'), true); }
       ai.disabled = true; toast(t('notes.making'));
+      const d = doc, mark = secMark(s);
       try {
-        const r = await window.api.speakerNotes({ title: doc.title, heading: s.heading, bullets: s.bullets, level: LEVELS_AI[S.level] || LEVELS_AI[0] });
-        s.notes = r.notes; ta.value = r.notes; ta.rows = 4; changed();
-        toast(t('ai.rewritten'));
+        const r = await window.api.speakerNotes({ title: d.title, heading: s.heading, bullets: s.bullets, level: LEVELS_AI[S.level] || LEVELS_AI[0] });
+        const where = await landIn(d, (p) => { const x = secIn(p, s, mark); if (!x) return false; x.notes = r.notes; },
+          () => { if (ta.isConnected) { ta.value = r.notes; ta.rows = 4; } else renderMaterial(); });
+        landToast(where, t('ai.rewritten'), d);
       } catch (err) { fail(err); }
       ai.disabled = false;
     },
@@ -1541,11 +1663,13 @@ function rewriteRow(s, i) {
       if (!(await window.api.hasKey())) { openSettings(); return toast(t('toast.needKey'), true); }
       btns.forEach((b) => { b.disabled = true; });
       toast(t('ai.rewriting'));
+      const d = doc, mark = secMark(s);
       try {
         const r = await window.api.rewrite({ heading: s.heading, bullets: s.bullets, mode, level: LEVELS_AI[S.level] || LEVELS_AI[0] });
-        s.bullets = r.bullets;
-        changed(); selected = i; renderMaterial();
-        toast(t('ai.rewritten'));
+        let x;
+        const where = await landIn(d, (p) => { x = secIn(p, s, mark); if (!x) return false; x.bullets = r.bullets; },
+          () => { selected = Math.max(0, doc.sections.indexOf(x)); renderMaterial(); });
+        landToast(where, t('ai.rewritten'), d);
       } catch (err) { fail(err); btns.forEach((b) => { b.disabled = false; }); }
     },
   }, ico('spark'), t(key)));
@@ -1926,21 +2050,19 @@ $('cFromNotes').addEventListener('click', () => {
 $('cAI').addEventListener('click', async () => {
   if (!doc.sections.some((s) => (s.bullets || []).length)) return toast(t('c.needMaterial'), true);
   if (!(await window.api.hasKey())) { openSettings(); toast(t('toast.needKey'), true); return; }
-  const subj = subjectById(doc.subject);
+  const d = doc, subj = subjectById(d.subject);
   $('cAI').disabled = true;
   toast(t('c.creating'));
   try {
     const r = await window.api.generateCards({
-      doc: { title: doc.title, sections: doc.sections },
+      doc: { title: d.title, sections: d.sections },
       count: 12,
       level: LEVELS_AI[S.level] || LEVELS_AI[0],
       hint: subj.hint,
       subjectName: subj.id === 'none' ? '' : subj.name.en,
     });
-    doc.cards.push(...r.cards);
-    changed();
-    renderCards();
-    toast(t('c.addedAi', { n: r.cards.length }));
+    const where = await landIn(d, (p) => { (p.cards ||= []).push(...r.cards); }, renderCards);
+    landToast(where, t('c.addedAi', { n: r.cards.length }), d);
   } catch (e) {
     fail(e);
   } finally {
@@ -1955,9 +2077,10 @@ $('cStudy').addEventListener('click', () => {
   startStudy(cards);
 });
 
-function startStudy(cards) {
-  deck = { all: cards, queue: shuffle(cards), i: 0, known: 0, missed: [], flipped: false };
-  const D = DESIGNS.byId(doc.design);
+// own: карточка → её проект, если повторяем сразу по всем проектам и открытого проекта нет
+function startStudy(cards, own = null) {
+  deck = { all: cards, queue: shuffle(cards), i: 0, known: 0, missed: [], flipped: false, own };
+  const D = DESIGNS.byId(own ? S.defaultDesign : doc.design);
   const root = $('view-study');
   root.style.setProperty('--study-a', DESIGNS.css(D.doc.band[0]));
   root.style.setProperty('--study-b', DESIGNS.css(D.doc.band[1]));
@@ -1969,7 +2092,7 @@ function startStudy(cards) {
 function answer(knows) {
   if (!deck || deck.i >= deck.queue.length) return;
   if (knows) deck.known++; else deck.missed.push(deck.queue[deck.i]);
-  srsRecord(deck.queue[deck.i], knows);
+  srsRecord(deck.queue[deck.i], knows, deck.own?.get(deck.queue[deck.i]));
   deck.i++;
   deck.flipped = false;
   renderStudy();
@@ -1993,7 +2116,7 @@ function renderStudy() {
           class: 'btn accent',
           onclick: () => { deck = { ...d, queue: shuffle(d.missed), i: 0, known: 0, missed: [], flipped: false }; renderStudy(); },
         }, t('st.repeat', { n: d.missed.length })) : null,
-        h('button', { class: 'btn', onclick: () => startStudy(d.all) }, t('st.again')),
+        h('button', { class: 'btn', onclick: () => startStudy(d.all, d.own) }, t('st.again')),
         h('button', { class: 'btn ghost', onclick: exitStudy }, t('st.exit')))));
     return;
   }
@@ -2001,7 +2124,7 @@ function renderStudy() {
   const c = d.queue[d.i];
   box.append(
     h('div', { class: 'flip' + (d.flipped ? ' back' : ''), onclick: flipCard },
-      h('div', { class: 'tag' }, d.flipped ? t('x.answer') : t('x.question')),
+      h('div', { class: 'tag' }, (d.flipped ? t('x.answer') : t('x.question')) + (d.own ? ' · ' + (d.own.get(c).title || t('hub.untitled')) : '')),
       d.flipped ? c.a : c.q),
     h('div', { class: 'study-actions' },
       d.flipped
@@ -2018,7 +2141,12 @@ function flipCard() {
   renderStudy();
 }
 
-function exitStudy() {
+async function exitStudy() {
+  if (deck?.own) {
+    if (!(await leaveSaved([...new Set(deck.own.values())]))) return;
+    deck = null;
+    return renderHub();
+  }
   deck = null;
   show('editor');
   renderCards();
@@ -2028,7 +2156,7 @@ function exitStudy() {
 $('studyExit').addEventListener('click', exitStudy);
 
 document.addEventListener('keydown', (e) => {
-  if ($('view-study').classList.contains('hidden') || !deck) return;
+  if ($('view-study').classList.contains('hidden') || !deck || document.querySelector('dialog[open]')) return;
   if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flipCard(); }
   else if (e.key === 'ArrowRight' && deck.flipped) answer(true);
   else if (e.key === 'ArrowLeft' && deck.flipped) answer(false);
@@ -2422,24 +2550,28 @@ function openQuiz() {
 }
 $('quizBtn').addEventListener('click', () => (doc && doc.exam ? openExamQuiz(null, t('xm.testAll')) : openQuiz()));
 
+// run() возвращает true, если обновление началось: дальше всё показывает его окно
+function updateBar(text, run) {
+  document.querySelector('.update-bar')?.remove();
+  const bar = h('div', { class: 'update-bar' }, h('span', {}, text),
+    h('button', { class: 'btn primary', type: 'button', onclick: async () => { try { if (await run()) bar.remove(); } catch (e) { fail(e); } } }, t('upd.btn')),
+    h('button', { class: 'btn', type: 'button', onclick: () => bar.remove() }, t('upd.later')));
+  document.body.append(bar);
+}
+// Новый код в папке проекта (только у разработчика). Об одной и той же версии спрашиваем один раз
+let devKey = '';
+async function checkDevUpdate() {
+  if (document.querySelector('.present')) return false; // не мешаем показу
+  const d = await window.api.devCheck().catch(() => null);
+  if (d && d.key !== devKey) { devKey = d.key; updateBar(t('upd.dev', { n: d.n }), window.api.devUpdate); }
+  return !!d;
+}
+window.addEventListener('focus', checkDevUpdate);
 async function checkForUpdate() {
+  if (await checkDevUpdate()) return;
   let info = null;
   try { info = await window.api.checkUpdate(); } catch { /* нет сети */ }
-  if (!info) return;
-  const bar = document.createElement('div');
-  bar.className = 'update-bar';
-  const txt = document.createElement('span');
-  txt.textContent = t('upd.avail', { v: info.version });
-  const go = document.createElement('button');
-  go.className = 'btn primary'; go.textContent = t('upd.btn');
-  const later = document.createElement('button');
-  later.className = 'btn'; later.textContent = t('upd.later');
-  later.onclick = () => bar.remove();
-  go.onclick = async () => {
-    if (await window.api.installUpdate()) bar.remove(); // дальше всё показывает окно обновления
-  };
-  bar.append(txt, go, later);
-  document.body.appendChild(bar);
+  if (info) updateBar(t('upd.avail', { v: info.version }), window.api.installUpdate);
 }
 
 

@@ -1,11 +1,12 @@
-const { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, globalShortcut, net, clipboard } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, dialog, safeStorage, shell, globalShortcut, net, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { exportDoc } = require('./generators');
 const { examPart, assistDeck, translateQuery, generateWithAI, generateCards, rewriteSection, generateQuiz, generateNotes, generateDefense, MODELS, GROQ_MODELS } = require('./ai');
-const { parsePptx, planRestore, writeAtomic } = require('./features.js');
+const { parsePptx, planRestore, writeAtomic, validId, readProjects, projectInfo, trashProject, purgeTrash, listTrash, restoreProject, removeTrash, finishBeforeClose } = require('./features.js');
 const { openGlass, patchGlass, closeGlass, glassOpen } = require('./glass.js');
+const { closePresenter, watchScreens } = require('./presenter.js');
 const DESIGNS = require('./renderer/designs.js');
 const I18N = require('./renderer/i18n.js');
 
@@ -398,28 +399,14 @@ const projectsDir = () => {
   fs.mkdirSync(d, { recursive: true });
   return d;
 };
-const validId = (id) => typeof id === 'string' && /^[\w-]{1,64}$/.test(id);
 const projectPath = (id) => {
   if (!validId(id)) throw new Error('Invalid project id');
   return path.join(projectsDir(), id + '.json');
 };
 
 ipcMain.handle('proj:list', () => {
-  const out = [];
-  for (const f of fs.readdirSync(projectsDir())) {
-    if (!f.endsWith('.json')) continue;
-    try {
-      const d = JSON.parse(fs.readFileSync(path.join(projectsDir(), f), 'utf8'));
-      out.push({
-        id: d.id, title: d.title, kind: d.kind, subject: d.subject, design: d.design, updated: d.updated || 0,
-        sections: (d.sections || []).length, cards: (d.cards || []).length, exam: (d.exam && String(d.exam.date || '')) || '',
-        tags: Array.isArray(d.tags) ? d.tags.slice(0, 8).map(String) : [],
-        text: [d.title, ...(d.sections || []).flatMap((s) => [s.heading, ...(s.bullets || [])]), ...(d.cards || []).flatMap((c) => [c.q, c.a])]
-          .filter(Boolean).join(' ').toLowerCase().slice(0, 6000),
-      });
-    } catch { /* повреждённый файл пропускаем */ }
-  }
-  return out.sort((a, b) => b.updated - a.updated);
+  const { list, broken } = readProjects(projectsDir(), projectInfo);
+  return { list: list.sort((a, b) => b.updated - a.updated), broken: broken.length };
 });
 
 ipcMain.handle('proj:load', (_e, id) => JSON.parse(fs.readFileSync(projectPath(id), 'utf8')));
@@ -431,10 +418,15 @@ ipcMain.handle('proj:save', (_e, doc) => {
   return { id: doc.id, updated: doc.updated };
 });
 
+// Удалённые проекты лежат в отдельной папке: список, поиск и резервная копия её не видят
+const trashDir = () => path.join(app.getPath('userData'), 'trash');
 ipcMain.handle('proj:delete', (_e, id) => {
-  fs.rmSync(projectPath(id), { force: true });
+  trashProject(projectsDir(), trashDir(), id);
   return true;
 });
+ipcMain.handle('trash:list', () => { purgeTrash(trashDir()); return listTrash(trashDir()); });
+ipcMain.handle('trash:restore', (_e, name) => restoreProject(projectsDir(), trashDir(), name, () => crypto.randomUUID()));
+ipcMain.handle('trash:remove', (_e, name) => { removeTrash(trashDir(), name); return true; });
 
 ipcMain.handle('app:openProjects', () => shell.openPath(projectsDir()));
 
@@ -449,22 +441,15 @@ ipcMain.handle('file:saveText', async (e, p) => {
 });
 
 // ---------- Резервная копия всех проектов ----------
-function allProjects() {
-  const out = [];
-  for (const f of fs.readdirSync(projectsDir())) {
-    if (!f.endsWith('.json')) continue;
-    try { out.push(JSON.parse(fs.readFileSync(path.join(projectsDir(), f), 'utf8'))); } catch { /* повреждённый файл */ }
-  }
-  return out;
-}
+const allProjects = () => readProjects(projectsDir());
 ipcMain.handle('backup:export', async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
   const day = new Date().toISOString().slice(0, 10);
   const r = await askSave(win, { defaultPath: `Slide-Mind-backup-${day}.smbackup`, filters: [{ name: 'Slide-Mind', extensions: ['smbackup'] }] });
   if (r.canceled || !r.filePath) return null;
-  const projects = allProjects();
+  const { list: projects, broken } = allProjects();
   fs.writeFileSync(r.filePath, JSON.stringify({ app: 'Slide-Mind', backup: 1, projects, customDesigns: loadSettings().customDesigns, templates: loadTemplates() }));
-  return { path: r.filePath, n: projects.length };
+  return { path: r.filePath, n: projects.length, broken: broken.length };
 });
 ipcMain.handle('backup:import', async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
@@ -472,7 +457,8 @@ ipcMain.handle('backup:import', async (e) => {
   if (r.canceled || !r.filePaths[0]) return null;
   const data = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
   if (!data || data.app !== 'Slide-Mind' || !data.backup || !Array.isArray(data.projects)) throw new Error('bad file');
-  const plan = planRestore(data.projects, allProjects(), () => crypto.randomUUID());
+  const disk = allProjects();
+  const plan = planRestore(data.projects, disk.list, () => crypto.randomUUID(), disk.broken.map((f) => f.slice(0, -5)));
   for (const d of plan.write) writeAtomic(projectPath(d.id), JSON.stringify(d));
   // Свои темы и шаблоны добавляем к имеющимся, не заменяя
   const st = loadSettings();
@@ -793,6 +779,42 @@ ipcMain.handle('doc:export', async (e, { doc, format, opts }) => {
   return filePath;
 });
 
+// ---------- Досохранение перед закрытием ----------
+const SAVE_WAIT = 8000; // дольше не ждём: окно могло зависнуть
+const flushWaits = new Map();
+let flushId = 0;
+ipcMain.on('app:flushed', (e, id, err) => {
+  const w = flushWaits.get(id);
+  if (w && w.wc === e.sender) w.done(String(err || '').slice(0, 500));
+});
+function askFlush(win) {
+  const wc = win.webContents, id = ++flushId;
+  return new Promise((ok) => {
+    const done = (err) => { flushWaits.delete(id); wc.off('render-process-gone', gone); ok(err); };
+    const gone = () => done(''); // окно упало: сохранять уже нечего
+    flushWaits.set(id, { wc, done });
+    wc.on('render-process-gone', gone);
+    wc.send('app:flush', id);
+  });
+}
+async function askClose(win, err, signal) {
+  const r = await dialog.showMessageBox(win, {
+    type: 'warning', title: 'Slide-Mind', message: T('close.title'), detail: err ? `${T('close.fail')}\n\n${err}` : T('close.slow'),
+    buttons: [T('close.stay'), T('close.anyway')], defaultId: 0, cancelId: 0, noLink: true, signal,
+  });
+  return r.response === 1;
+}
+// true: всё сохранено или пользователь решил закрыть без сохранения
+const closing = new WeakMap();
+function saveBeforeClose(win) {
+  if (win.isDestroyed() || !win.pageReady || win.webContents.isCrashed()) return Promise.resolve(true);
+  if (!closing.has(win)) {
+    closing.set(win, finishBeforeClose({ flush: () => askFlush(win), ask: (err, signal) => askClose(win, err, signal), ms: SAVE_WAIT })
+      .finally(() => closing.delete(win)));
+  }
+  return closing.get(win);
+}
+
 // ---------- Окно ----------
 let mainWin = null;
 function createWindow() {
@@ -813,9 +835,18 @@ function createWindow() {
     },
   });
   win.once('ready-to-show', () => win.show());
-  win.on('closed', () => { if (mainWin === win) mainWin = null; });
+  win.on('closed', () => { if (mainWin === win) mainWin = null; closePresenter(); });
+  win.webContents.on('did-finish-load', () => { win.pageReady = true; });
+  win.on('close', (e) => {
+    if (!win.pageReady || win.webContents.isCrashed()) return;
+    e.preventDefault();
+    // destroy, а не close: зависшее окно на close не ответит
+    saveBeforeClose(win).then((ok) => { if (ok && !win.isDestroyed()) win.destroy(); });
+  });
   // Интерфейс упал: предлагаем открыть его заново (последнее сохранение проекта на диске)
   win.webContents.on('render-process-gone', (_e, d) => {
+    closePresenter();
+    win.pageReady = false;
     if (d.reason === 'clean-exit' || win.isDestroyed()) return;
     addLog('renderer gone: ' + d.reason);
     showError(T('gl.crash'), win, [{ id: 'reload', label: T('gl.reload'), primary: true }], () => { closeGlass(); if (!win.isDestroyed()) win.reload(); });
@@ -914,10 +945,13 @@ async function runUpdate(info, parent) {
     const file = path.join(app.getPath('temp'), 'Slide-Mind-update.exe');
     await fs.promises.writeFile(file, Buffer.concat(parts));
     if (cancelled) return;
+    // Установщик сам закрывает программу, поэтому сохраняем до его запуска
+    if (parent && !(await saveBeforeClose(parent))) { cancelled = true; closeGlass(); return; }
+    if (cancelled) return;
     const child = require('child_process').spawn(file, [], { detached: true, stdio: 'ignore' });
     await new Promise((ok, no) => { child.once('spawn', ok); child.once('error', no); });
     child.unref();
-    setTimeout(() => app.quit(), 500);
+    setTimeout(() => { glassBusy = false; app.quit(); }, 500); // если пользователь решит остаться, окна ошибок снова работают
   } catch (e) {
     glassBusy = false;
     if (cancelled || !glassOpen()) return;
@@ -929,6 +963,39 @@ async function runUpdate(info, parent) {
   }
 }
 
+// ===== Обновление из папки проекта (только у разработчика) =====
+// Папку записывает quick-update.bat при первом запуске; у остальных dev.json нет, и кнопка не появляется
+let devLast = { sig: '', res: null };
+function devProject() {
+  if (!app.isPackaged) return '';
+  try {
+    const { project } = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'dev.json'), 'utf8'));
+    const ok = path.isAbsolute(project) && fs.existsSync(path.join(project, 'quick-update.bat'))
+      && JSON.parse(fs.readFileSync(path.join(project, 'package.json'), 'utf8')).name === app.getName();
+    return ok ? project : '';
+  } catch { return ''; }
+}
+ipcMain.handle('dev:check', () => {
+  const project = devProject(); if (!project) return null;
+  try {
+    const { appFiles, compare } = require('./devupdate.js');
+    // содержимое сравниваем, только если в папке что-то поменялось
+    const sig = ['package.json', ...appFiles(project)].map((p) => { const s = fs.statSync(path.join(project, p)); return p + s.size + ':' + s.mtimeMs; }).join('|');
+    if (sig !== devLast.sig) {
+      const d = compare(project, app.getAppPath(), process.versions.electron);
+      devLast = { sig, res: d.changed.length ? { n: d.changed.length, key: d.key } : null };
+    }
+    return devLast.res;
+  } catch (e) { addLog('dev: ' + (e && e.message || e)); return null; }
+});
+ipcMain.handle('dev:update', async () => {
+  const project = devProject(); if (!project) return false;
+  process.env.SLIDE_MIND_EXE = process.execPath; process.env.SLIDE_MIND_DATA = app.getPath('userData');
+  const err = await shell.openPath(path.join(project, 'quick-update.bat')); // он сам закроет программу, она сохранит проект
+  if (err) throw new Error(err);
+  return true;
+});
+
 app.setAppUserModelId('com.slidemind.app');
 ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('app:openUrl', (_e, url) => {
@@ -936,9 +1003,21 @@ ipcMain.handle('app:openUrl', (_e, url) => {
   return false;
 });
 
+// Стандартное меню без «Перезагрузить»: Ctrl+R стирал последнюю правку. Копирование, масштаб и остальное как было
+function setMenu() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { role: 'editMenu' },
+    { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools' }] },
+    { role: 'windowMenu' },
+  ]));
+}
+
 app.whenReady().then(() => {
+  setMenu();
+  watchScreens();
   createWindow();
   setTimeout(fixShortcuts, 3000);
+  setTimeout(() => { try { purgeTrash(trashDir()); } catch { /* не критично */ } }, 3000);
   // Горячая клавиша: Ctrl+Alt+S показывает окно Slide-Mind из любого места
   try {
     globalShortcut.register('CommandOrControl+Alt+S', () => {
