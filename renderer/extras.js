@@ -137,23 +137,55 @@ function dayKey(add = 0) {
 }
 const dueCards = () => (doc ? doc.cards.filter((c) => (c.q || c.a) && (!c.due || c.due <= dayKey())) : []);
 // Карточка, на которую ответили «не знаю», в этот день уровень не получает, даже если угадана при повторе
-function srsRecord(card, knows) {
+function srsRecord(card, knows, d = doc) {
   const today = dayKey(), counts = card.missed !== today && (!knows || !card.due || card.due <= today);
-  if (doc.exam && card.t && counts) EXAM.record(doc.exam, card.t, knows);
+  if (d.exam && card.t && counts) EXAM.record(d.exam, card.t, knows);
   if (!knows) { card.box = 0; card.due = today; card.missed = today; }
   else if (card.missed === today) { card.due = dayKey(1); }
   else if (!card.due || card.due <= today) {
     const box = Math.min(SRS_DAYS.length, (card.box || 0) + 1);
     card.box = box; card.due = dayKey(SRS_DAYS[box - 1]);
   }
-  if (doc.exam) EXAM.capDue(card, doc.exam.date, today);
-  changed(); updateDueBtn();
+  if (d.exam) EXAM.capDue(card, d.exam.date, today);
+  if (d === doc) { changed(); updateDueBtn(); } else saveLater(d);
 }
 function updateDueBtn() { $('cToday').textContent = `${t('srs.today')} (${dueCards().length})`; }
 $('cToday').addEventListener('click', () => {
   const list = dueCards();
   if (!list.length) return toast(t(doc.cards.length ? 'srs.nothing' : 'c.addFirst'));
   startStudy(list);
+});
+
+// «Повторить сегодня» на главном экране: карточки из всех проектов, у которых подошёл срок.
+// Новые карточки, которые ещё ни разу не учили, сюда не входят: их сотни, и повторять в них нечего
+function renderDue() {
+  const today = dayKey(), days = projectsCache.flatMap((p) => p.due), n = days.filter((d) => d <= today).length;
+  $('dueBar').classList.toggle('hidden', !days.length);
+  $('dueBar').classList.toggle('done', !n);
+  $('dueNum').textContent = n;
+  $('dueTitle').textContent = t(n ? 'due.title' : 'due.done');
+  if (n) $('dueSub').textContent = t('due.count', { n, p: projectsCache.filter((p) => p.due.some((d) => d <= today)).length });
+  else if (days.length) {
+    const next = days.reduce((a, b) => (b < a ? b : a));
+    $('dueSub').textContent = t('due.later', { date: examDay(next, { day: 'numeric', month: 'long' }), n: days.filter((d) => d === next).length });
+  }
+}
+$('dueStart').addEventListener('click', async () => {
+  const today = dayKey(), own = new Map();
+  // deck ставим до чтения: ответ ИИ, пришедший в это время, должен попасть и в уже прочитанную копию (landIn)
+  const mine = deck = { own, queue: [], i: 0 };
+  const cancel = () => { if (deck === mine) deck = null; };
+  let bad = null;
+  $('dueStart').disabled = true;
+  try {
+    for (const p of projectsCache.filter((x) => x.due.some((d) => d <= today))) {
+      let d;
+      try { d = await window.api.loadProject(p.id); } catch (e) { bad = e; continue; } // остальные проекты повторить можно
+      for (const c of d.cards || []) if ((c.q || c.a) && EXAM.isDay(c.due) && c.due <= today) own.set(c, d);
+    }
+    if (doc) return cancel(); // пока читали, открыли проект
+    if (own.size) startStudy([...own.keys()], own); else { cancel(); renderHub(); if (bad) fail(bad, t('toast.openFail')); }
+  } catch (e) { cancel(); fail(e, t('toast.openFail')); } finally { $('dueStart').disabled = false; }
 });
 
 // ---------- Anki ----------
@@ -286,7 +318,8 @@ $('sRestore').addEventListener('click', async () => {
     S.customDesigns = r.customDesigns; S.templates = r.templates;
     registerAll(); buildStaticSelects();
     $('settingsDialog').close();
-    toast(t('bk.restored', { n: r.added + r.copies, s: r.skipped }));
+    const done = t('bk.restored', { n: r.added + r.copies, s: r.skipped });
+    if (r.bad) infoDialog(t('bk.restore'), h('p', {}, done), h('p', {}, t('bk.skipped', { n: r.bad }))); else toast(done);
     refreshCurrentView();
   } catch { fail(t('bk.bad')); }
 });
@@ -305,8 +338,8 @@ $('trashBtn').addEventListener('click', async () => {
         const r = await window.api.trashRestore(p.name);
         toast(t(r.copy ? 'trash.restoredCopy' : 'trash.restored')); renderHub();
       }) }, t('trash.restore')),
-      h('button', { class: 'btn small ghost', type: 'button', onclick: act(async () => {
-        if (confirm(t('trash.confirm', { name }))) await window.api.trashRemove(p.name);
+      h('button', { class: 'btn small danger', type: 'button', onclick: act(async () => {
+        if (await askYes(t('trash.confirm', { name }), t('trash.remove'))) await window.api.trashRemove(p.name);
       }) }, t('trash.remove')));
   };
   const draw = async () => {

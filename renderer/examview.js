@@ -132,10 +132,13 @@ function openTopic(id) {
     const d = doc; more.disabled = true; more.textContent = t('quiz.making');
     try {
       const r = await window.api.quiz({ doc: { title: d.title, sections: [{ heading: s.heading, bullets: [...s.bullets, ...cards.map((c) => `${c.q} — ${c.a}`)] }] }, count: 6, level: LEVELS_AI[S.level] || LEVELS_AI[0] });
-      const have = new Set(d.exam.quiz.map((q) => EXAM.norm(q.q))), add = r.questions.filter((q) => !have.has(EXAM.norm(q.q))).map((q) => ({ q: q.q, options: q.options, correct: q.correct, explain: q.explain, t: id }));
-      d.exam.quiz.push(...add);
-      if (doc === d) { changed(); renderExam(); } else await window.api.saveProject(d);
-      toast(t('xm.moreDone', { n: add.length }));
+      let add = [];
+      const where = await landIn(d, (p) => {
+        const have = new Set(p.exam.quiz.map((q) => EXAM.norm(q.q)));
+        add = r.questions.filter((q) => !have.has(EXAM.norm(q.q))).map((q) => ({ q: q.q, options: q.options, correct: q.correct, explain: q.explain, t: id }));
+        p.exam.quiz.push(...add);
+      }, renderExam);
+      landToast(where, t('xm.moreDone', { n: add.length }), d);
       if (dlg.isConnected) { dlg.close(); if (doc === d) openTopic(id); }
     } catch (e) { more.disabled = false; more.textContent = t('xm.moreQuiz'); toast(cleanErr(e), true); }
   } }, t('xm.moreQuiz'));

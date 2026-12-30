@@ -147,7 +147,9 @@ async function parsePptx(buf, JSZip) {
 
 // ---------- Резервная копия ----------
 const KINDS = ['notes', 'slides', 'cards'];
-const goodDoc = (d) => !!d && KINDS.includes(d.kind) && Array.isArray(d.sections || []) && Array.isArray(d.cards || []);
+// Проект без типа программа открывает как конспект, поэтому и из копии он возвращается. Совсем пустой объект — не проект
+const goodKind = (d) => KINDS.includes(d.kind) || (d.kind == null && (Array.isArray(d.sections) || Array.isArray(d.cards)));
+const goodDoc = (d) => !!d && goodKind(d) && Array.isArray(d.sections || []) && Array.isArray(d.cards || []);
 const same = (a, b) => JSON.stringify({ ...a, id: 0, updated: 0 }) === JSON.stringify({ ...b, id: 0, updated: 0 });
 
 // Ничего не затираем: тот же проект пропускаем, изменённый с тем же id кладём рядом под новым id.
@@ -202,10 +204,27 @@ function projectInfo(d) {
   return {
     id: d.id, title: String(d.title || ''), kind: d.kind, subject: d.subject, design: d.design, updated: Number(d.updated) || 0,
     sections: (d.sections || []).length, cards: (d.cards || []).length, exam: (d.exam && String(d.exam.date || '')) || '',
+    due: (d.cards || []).filter((c) => (c.q || c.a) && /^\d{4}-\d\d-\d\d$/.test(c.due)).map((c) => c.due), // дни повторения уже начатых карточек
     tags: Array.isArray(d.tags) ? d.tags.slice(0, 8).map(String) : [],
     text: [d.title, ...(d.sections || []).flatMap((s) => [s.heading, ...(s.bullets || [])]), ...(d.cards || []).flatMap((c) => [c.q, c.a])]
       .filter(Boolean).join(' ').toLowerCase().slice(0, 6000),
   };
+}
+
+// Какой экран зрителям, а какой докладчику. Свой экран ноутбука — докладчику; если его не узнать, то тот, где стоит программа.
+// null: экран один или их повторяют друг на друге
+function pickScreens(list, here) {
+  const own = list.find((d) => d.internal) || list.find((d) => d.id === here) || list[0];
+  const slides = own && list.find((d) => d.id !== own.id);
+  return slides ? { notes: own, slides } : null;
+}
+
+// Место окна, если экрана, где оно стояло, больше нет: середина оставшегося (areas — рабочие области экранов)
+function seenBounds(b, areas) {
+  const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+  if (!areas.length || areas.some((a) => cx >= a.x && cx < a.x + a.width && cy >= a.y && cy < a.y + a.height)) return b;
+  const a = areas[0], width = Math.min(b.width, a.width), height = Math.min(b.height, a.height);
+  return { x: Math.round(a.x + (a.width - width) / 2), y: Math.round(a.y + (a.height - height) / 2), width, height };
 }
 
 // ---------- Корзина ----------
@@ -286,5 +305,5 @@ async function finishBeforeClose({ flush, ask, ms }) {
 
 module.exports = {
   writeAtomic, parsePptx, parseXml, findAll, planRestore, validId, readProjects, projectInfo,
-  trashProject, purgeTrash, listTrash, restoreProject, removeTrash, finishBeforeClose,
+  trashProject, purgeTrash, listTrash, restoreProject, removeTrash, finishBeforeClose, pickScreens, seenBounds,
 };

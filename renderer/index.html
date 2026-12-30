@@ -53,6 +53,12 @@
         <p data-i18n="hub.sub"></p>
       </header>
 
+      <section id="dueBar" class="due-bar hidden" aria-labelledby="dueTitle">
+        <span class="due-mark" aria-hidden="true"><b id="dueNum"></b><svg class="i"><use href="#i-check"/></svg></span>
+        <div class="due-text"><h2 id="dueTitle"></h2><p id="dueSub"></p></div>
+        <button id="dueStart" class="btn" type="button"><svg class="i"><use href="#i-cards"/></svg><span data-i18n="due.start"></span></button>
+      </section>
+
       <div class="starts">
         <button class="start" data-new="notes"><svg class="i"><use href="#i-notes"/></svg><span class="st-name" data-i18n="tile.notes"></span><span class="st-sub" data-i18n="tile.notes.sub"></span></button>
         <button class="start" data-new="slides"><svg class="i"><use href="#i-slides"/></svg><span class="st-name" data-i18n="tile.slides"></span><span class="st-sub" data-i18n="tile.slides.sub"></span></button>

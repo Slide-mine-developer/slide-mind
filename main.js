@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, globalShortcut, net, clipboard } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, dialog, safeStorage, shell, globalShortcut, net, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -6,6 +6,7 @@ const { exportDoc } = require('./generators');
 const { examPart, assistDeck, translateQuery, generateWithAI, generateCards, rewriteSection, generateQuiz, generateNotes, generateDefense, MODELS, GROQ_MODELS } = require('./ai');
 const { parsePptx, planRestore, writeAtomic, validId, readProjects, projectInfo, trashProject, purgeTrash, listTrash, restoreProject, removeTrash, finishBeforeClose } = require('./features.js');
 const { openGlass, patchGlass, closeGlass, glassOpen } = require('./glass.js');
+const { closePresenter, watchScreens } = require('./presenter.js');
 const DESIGNS = require('./renderer/designs.js');
 const I18N = require('./renderer/i18n.js');
 
@@ -834,7 +835,7 @@ function createWindow() {
     },
   });
   win.once('ready-to-show', () => win.show());
-  win.on('closed', () => { if (mainWin === win) mainWin = null; });
+  win.on('closed', () => { if (mainWin === win) mainWin = null; closePresenter(); });
   win.webContents.on('did-finish-load', () => { win.pageReady = true; });
   win.on('close', (e) => {
     if (!win.pageReady || win.webContents.isCrashed()) return;
@@ -844,6 +845,7 @@ function createWindow() {
   });
   // Интерфейс упал: предлагаем открыть его заново (последнее сохранение проекта на диске)
   win.webContents.on('render-process-gone', (_e, d) => {
+    closePresenter();
     win.pageReady = false;
     if (d.reason === 'clean-exit' || win.isDestroyed()) return;
     addLog('renderer gone: ' + d.reason);
@@ -961,6 +963,39 @@ async function runUpdate(info, parent) {
   }
 }
 
+// ===== Обновление из папки проекта (только у разработчика) =====
+// Папку записывает quick-update.bat при первом запуске; у остальных dev.json нет, и кнопка не появляется
+let devLast = { sig: '', res: null };
+function devProject() {
+  if (!app.isPackaged) return '';
+  try {
+    const { project } = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'dev.json'), 'utf8'));
+    const ok = path.isAbsolute(project) && fs.existsSync(path.join(project, 'quick-update.bat'))
+      && JSON.parse(fs.readFileSync(path.join(project, 'package.json'), 'utf8')).name === app.getName();
+    return ok ? project : '';
+  } catch { return ''; }
+}
+ipcMain.handle('dev:check', () => {
+  const project = devProject(); if (!project) return null;
+  try {
+    const { appFiles, compare } = require('./devupdate.js');
+    // содержимое сравниваем, только если в папке что-то поменялось
+    const sig = ['package.json', ...appFiles(project)].map((p) => { const s = fs.statSync(path.join(project, p)); return p + s.size + ':' + s.mtimeMs; }).join('|');
+    if (sig !== devLast.sig) {
+      const d = compare(project, app.getAppPath(), process.versions.electron);
+      devLast = { sig, res: d.changed.length ? { n: d.changed.length, key: d.key } : null };
+    }
+    return devLast.res;
+  } catch (e) { addLog('dev: ' + (e && e.message || e)); return null; }
+});
+ipcMain.handle('dev:update', async () => {
+  const project = devProject(); if (!project) return false;
+  process.env.SLIDE_MIND_EXE = process.execPath; process.env.SLIDE_MIND_DATA = app.getPath('userData');
+  const err = await shell.openPath(path.join(project, 'quick-update.bat')); // он сам закроет программу, она сохранит проект
+  if (err) throw new Error(err);
+  return true;
+});
+
 app.setAppUserModelId('com.slidemind.app');
 ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('app:openUrl', (_e, url) => {
@@ -968,7 +1003,18 @@ ipcMain.handle('app:openUrl', (_e, url) => {
   return false;
 });
 
+// Стандартное меню без «Перезагрузить»: Ctrl+R стирал последнюю правку. Копирование, масштаб и остальное как было
+function setMenu() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { role: 'editMenu' },
+    { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools' }] },
+    { role: 'windowMenu' },
+  ]));
+}
+
 app.whenReady().then(() => {
+  setMenu();
+  watchScreens();
   createWindow();
   setTimeout(fixShortcuts, 3000);
   setTimeout(() => { try { purgeTrash(trashDir()); } catch { /* не критично */ } }, 3000);

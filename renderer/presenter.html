@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
+  <title>Slide-Mind</title>
+  <link rel="icon" href="assets/logo-128.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="presenter.css">
+</head>
+<body class="presenter">
+  <header class="pr-top">
+    <div id="prTimer" class="pr-timer" role="timer">00:00</div>
+    <button id="prStop" class="btn pr-stop" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span data-i18n="pres.stop"></span></button>
+  </header>
+
+  <main class="pr-main">
+    <section class="pr-now">
+      <h2 class="pr-label" data-i18n="pres.now"></h2>
+      <div id="prCurrent" class="pr-frame"></div>
+    </section>
+
+    <section class="pr-next">
+      <h2 class="pr-label" data-i18n="pres.next"></h2>
+      <div id="prNext" class="pr-frame"></div>
+      <div id="prEnd" class="pr-frame pr-end hidden" data-i18n="pres.end"></div>
+    </section>
+
+    <div class="pr-ctrl">
+      <div class="pr-where" aria-live="polite">
+        <span id="prCount" class="pr-count"></span>
+        <span id="prStep" class="pr-step"></span>
+      </div>
+      <div class="pr-nav">
+        <button id="prBack" class="btn" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span data-i18n="pres.back"></span></button>
+        <button id="prFwd" class="btn pr-go" type="button"><span data-i18n="pres.fwd"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+    </div>
+
+    <section class="pr-side">
+      <h2 id="prNotesLabel" class="pr-label" data-i18n="notes.label"></h2>
+      <div class="pr-paper">
+        <div id="prNotes" class="pr-notes" tabindex="0" role="region" aria-labelledby="prNotesLabel"></div>
+        <p id="prNoNotes" class="pr-none hidden" data-i18n="pres.noNotes"></p>
+      </div>
+    </section>
+  </main>
+  <script src="i18n.js"></script>
+  <script src="presenter-ui.js"></script>
+</body>
+</html>

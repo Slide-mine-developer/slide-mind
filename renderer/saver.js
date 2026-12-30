@@ -28,5 +28,20 @@
       flush: async () => { do await save(); while (dirty.size); },
     };
   }
-  return { make };
+  /* Ответ ИИ приходит через полминуты, а проект к этому времени могли закрыть, открыть заново или уйти в другой.
+   * Кладём его туда, откуда спросили. edit(проект) вносит правку и возвращает false, если класть некуда.
+   * Итог: 'open' — проект на экране, 'disk' — записано в файл, null — проекта или места в нём уже нет */
+  async function land(d, edit, { current, flush, load, write }) {
+    const open = () => { const c = current(); return c && (c === d || (d.id && c.id === d.id)) ? c : null; };
+    const put = (p, where) => (edit(p) === false ? null : where);
+    if (!open()) await flush(); // последние правки закрытого проекта должны быть в файле до чтения
+    if (open()) return put(open(), 'open');
+    let p;
+    try { p = await load(d.id); } catch { return null; } // проект удалён
+    if (!put(p, 'disk')) return null;
+    const r = await write(p), c = open();
+    // проект открыли во время записи и прочитали ещё без ответа
+    return c && c.updated !== r.updated ? put(c, 'open') : 'disk';
+  }
+  return { make, land };
 });
